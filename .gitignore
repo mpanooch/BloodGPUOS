@@ -1,0 +1,16 @@
+# secrets — never commit
+.env
+*.env
+
+# local Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# compiled CUDA / C programs (build them from source)
+/runtime
+/jobs
+/bigmem
+/layer/framebench
+/layer/hog
+/runtime_*

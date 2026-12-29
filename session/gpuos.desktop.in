@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=gpuos
+Comment=Gaming session: gpuos Shell with Steam, game mode and GPU tuning
+Exec=/usr/lib/x86_64-linux-gnu/libexec/plasma-dbus-run-session-if-needed @GPUOS_DIR@/session/gpuos-session
+TryExec=/usr/bin/kwin_wayland
+DesktopNames=KDE

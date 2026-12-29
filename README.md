@@ -1,0 +1,122 @@
+# gpuos
+
+A console-style gaming shell for Linux PCs with NVIDIA graphics. gpuos runs full screen on top of
+KDE Plasma's window manager (KWin), either as an app on the KDE desktop or as its own login session,
+and puts your games, apps, hardware and an AI assistant on one green screen.
+
+![gpuos library](docs/screenshot-library.png)
+
+> Early, experimental project. It runs on its author's PC (KDE Plasma 6 on Wayland, RTX 4070 Ti,
+> Intel 12th-gen hybrid CPU). Expect rough edges on other setups — that's what contributors are for.
+
+## Features
+
+- **Library**: Steam games found automatically with their cover art; your own games and programs;
+  apps such as Netflix, YouTube, Spotify and Discord with their own icons (**+ ADD**).
+- **Game mode (automatic)**: when a game runs, it's pinned to the CPU's fast P-cores and the
+  background apps you choose move to the E-cores at low priority. Switches off when you quit.
+- **Built-in apps**, drawn in the gpuos theme and opened as tabs: Terminal, Browser (Qt WebEngine),
+  Files, Settings (display, sound, network, gpuos options) and an NVIDIA GPU page (power presets,
+  power limit, clocks, PCIe, video engines, programs using the GPU).
+- **Full-screen apps** (Netflix etc.) open over gpuos and appear in the **RUNNING** strip.
+  Leave full screen (F11), press **Meta+Esc**, or use the strip to get back.
+- **gx assistant**: chat with NVIDIA Nemotron (hosted NVIDIA API). It can read hardware stats, list
+  games and launch them in game mode (always asks first).
+- **Login session**: pick "gpuos" on the login screen for a console-like PC.
+- **CUDA experiments** in the repo root (see below).
+
+## Requirements
+
+- Linux with **KDE Plasma 6 on Wayland** (gpuos drives KWin through its scripting API)
+- **NVIDIA GPU** with the proprietary driver (`nvidia-smi` must work)
+- Python 3.11 or newer with `venv`
+- Optional: Steam (Flatpak `com.valvesoftware.Steam`), Google Chrome (Flatpak `com.google.Chrome`,
+  used for protected video like Netflix), `pkexec` for GPU power changes
+
+## Install and run
+
+```sh
+git clone <this repository> gpuos
+cd gpuos
+./install-user.sh            # Python environment, fonts, `gx` command, app-menu entry
+gx shell                     # or open "gpuos" from the app menu
+```
+
+Login session (optional, needs root once): `sudo ./session/install.sh`, then pick **gpuos** on the
+login screen. Remove it with `sudo ./session/uninstall.sh`.
+
+gx assistant: get a free key at https://build.nvidia.com and put it in `~/.config/gpuos/nvidia_api_key`
+(or a `.env` file in the repo root containing the bare `nvapi-...` key — it's git-ignored).
+
+## Project layout
+
+| Path | What it is |
+|---|---|
+| `shell/gpuos_shell.py` | The full-screen shell: top bar, library, tabs, RUNNING strip, panels |
+| `shell/wm.py` | Window management through KWin scripts + the `org.gpuos.Shell` D-Bus service |
+| `shell/term.py` | Built-in terminal (pty + [pyte](https://github.com/selectel/pyte)) |
+| `shell/browser.py` | Built-in browser (Qt WebEngine) |
+| `shell/files.py`, `shell/settings.py` | Built-in file manager and settings |
+| `shell/appart.py` | App tile artwork (Flatpak icons, site icons) |
+| `shell/theme.py` | Shared palette and fonts |
+| `layer/play.py` | Game mode: P/E-core pinning, background app demotion, Steam game detection |
+| `assistant/gx.py` | gx assistant + `gx` command line (`gx play`, `gx games`, `gx shell`) |
+| `session/` | Login-session scripts |
+| `runtime.cu`, `jobs.cu`, `bigmem.cu` | CUDA experiments |
+
+### Scripting gpuos from outside
+
+gpuos owns the D-Bus service `org.gpuos.Shell` at `/Shell`:
+
+```sh
+qdbus6 org.gpuos.Shell /Shell org.gpuos.Shell.openApp Terminal   # or Browser, Files, Settings, a library app name
+qdbus6 org.gpuos.Shell /Shell org.gpuos.Shell.selectTab LIBRARY
+qdbus6 org.gpuos.Shell /Shell org.gpuos.Shell.closeTab TERMINAL
+qdbus6 org.gpuos.Shell /Shell org.gpuos.Shell.homePressed         # same as Meta+Esc
+```
+
+## How the window management works
+
+Wayland doesn't let one app embed another's window, so gpuos asks KWin to do it. A persistent KWin
+script reports window events to gpuos over D-Bus and registers Meta+Esc; gpuos sends short one-shot
+scripts that place windows inside the page frame (tab apps), make library apps full screen, minimise
+and close them. Only windows gpuos launched itself are managed. gpuos is kept below other windows only
+while a tab app is showing, so KWin never draws it over that app.
+
+Lessons learned (worth knowing before you change `wm.py`):
+- KWin's `/Scripting/ScriptN` numbers shift as scripts unload — use `Scripting.start()`, not `ScriptN.run`.
+- KWin reuses a script loaded from the same file path — write each persistent script to a fresh path.
+- Chrome in full screen can block global shortcuts, so leaving full screen also returns to gpuos.
+
+## CUDA experiments
+
+Build with `nvcc -O2 -arch=sm_89` (adjust the architecture for your GPU).
+
+- `runtime.cu` — a persistent kernel fed through a host-memory mailbox. ~1.3x throughput of plain
+  launches for small tasks, but slower round trips (PCIe crossings).
+- `jobs.cu` — a game-frame job system that runs entirely on the GPU. The queue versions lose to plain
+  launches; the version with one cooperative kernel and a hand-written grid barrier ties on large
+  worlds and is ~1.2–1.4x faster on small ones, ~6x faster than reading a result back every frame.
+- `bigmem.cu` — the GPU using system RAM through CUDA managed memory: works (20 GB on a 12 GB card)
+  but ~38x slower than VRAM.
+
+## Known limitations / ideas for contributors
+
+- Only tested on KDE Plasma 6 / Wayland with one NVIDIA card.
+- Automatic game mode recognises Steam games (and games started from the library) only.
+- The built-in Browser can't play DRM video (no Widevine), so those sites use Chrome's app mode.
+- Fan control and clock offsets aren't available (NVIDIA only offers them under X11).
+- Ideas: controller navigation, a gpuos store/launcher for non-Steam stores, per-game profiles,
+  a Raspberry Pi 5 "mini" edition, a NVIDIA Jetson build for the CUDA side.
+
+## Trademarks
+
+gpuos is an independent project, not affiliated with or endorsed by NVIDIA, Valve or any app vendor.
+The NVIDIA logo shown in the shell is loaded at runtime from the file the NVIDIA driver installs
+(`/usr/share/pixmaps/nvidia-settings.png`) and is not part of this repository. App icons are fetched
+from each app or website on the user's own machine.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The bundled fonts (Rajdhani, Exo 2) are under the SIL Open Font License
+(`shell/fonts/OFL-*.txt`).

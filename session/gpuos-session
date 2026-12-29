@@ -1,0 +1,12 @@
+#!/bin/sh
+# gpuos login session: KWin runs as a bare compositor showing only the gpuos Shell.
+# Chosen from the login screen. Logging out of gpuos (⏻ > Log out) returns to the login screen.
+GPUOS_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+export GPUOS_DIR GPUOS_SESSION=1
+export XDG_SESSION_DESKTOP=gpuos
+export XDG_CURRENT_DESKTOP=KDE   # KDE file pickers, portals and dialogs keep working
+export KDE_SESSION_VERSION=6
+mkdir -p "$HOME/.cache"
+LOG="$HOME/.cache/gpuos-session.log"
+echo "=== gpuos session start $(date)" >>"$LOG"
+exec kwin_wayland --xwayland --no-lockscreen --exit-with-session "$GPUOS_DIR/session/gpuos-session-inner" >>"$LOG" 2>&1

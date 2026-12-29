@@ -1,0 +1,295 @@
+"""gpuos Settings — Display, Sound, Network, gpuos options and About, built into gpuos.
+
+Display changes always ask "Keep this?" and switch back by themselves after 15 seconds,
+so a resolution the monitor can't show never leaves you with a black screen.
+"""
+import json
+import os
+import platform
+import re
+import subprocess
+import time
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QMessageBox, QPushButton, QSlider, QStackedWidget, QVBoxLayout, QWidget)
+
+from theme import G, head_font, section
+
+CONFIG = os.path.expanduser("~/.config/gpuos/settings.json")
+DEFAULTS = {"demote": ["spotify", "discover"], "animation": True, "ai_model": "auto"}
+
+
+def load():
+    try:
+        return {**DEFAULTS, **json.load(open(CONFIG))}
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save(cfg):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    json.dump(cfg, open(CONFIG, "w"), indent=1)
+
+
+def run(*cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def card():
+    f = QFrame(); f.setObjectName("card"); return f
+
+
+def value(text, big=False):
+    l = QLabel(text); l.setFont(head_font(22 if big else 16, True)); l.setWordWrap(True); return l
+
+
+class Page(QWidget):
+    def __init__(self, title, blurb=""):
+        super().__init__()
+        self.v = QVBoxLayout(self); self.v.setContentsMargins(4, 0, 4, 0); self.v.setSpacing(12)
+        h = QLabel(title.upper()); h.setFont(head_font(24, True, 2)); self.v.addWidget(h)
+        if blurb:
+            b = QLabel(blurb); b.setObjectName("muted"); b.setWordWrap(True); self.v.addWidget(b)
+
+    def refresh(self):
+        pass
+
+
+# ---------------- Display ----------------
+
+class DisplayPage(Page):
+    def __init__(self):
+        super().__init__("Display", "Resolution and refresh rate for each monitor. Changes switch back after 15 seconds unless you keep them.")
+        self.box = QVBoxLayout(); self.box.setSpacing(12); self.v.addLayout(self.box); self.v.addStretch()
+        self.revert_timer = QTimer(self); self.revert_timer.setSingleShot(True)
+
+    def refresh(self):
+        while self.box.count():
+            w = self.box.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        try:
+            data = json.loads(run("kscreen-doctor", "-j"))
+        except ValueError:
+            self.box.addWidget(QLabel("Couldn't read the display setup.")); return
+        for o in data.get("outputs", []):
+            if not o.get("enabled") or not o.get("connected", True):
+                continue
+            c = card(); g = QGridLayout(c); g.setContentsMargins(16, 14, 16, 14); g.setHorizontalSpacing(14)
+            modes = o.get("modes", [])
+            cur = next((m for m in modes if m["id"] == o.get("currentModeId")), None)
+            g.addWidget(section(o["name"]), 0, 0, 1, 3)
+            g.addWidget(value(f"{cur['size']['width']} × {cur['size']['height']}  ·  {cur['refreshRate']:.0f} Hz" if cur else "—", True), 1, 0, 1, 3)
+            combo = QComboBox()
+            seen = {}
+            for m in sorted(modes, key=lambda m: (-m["size"]["width"] * m["size"]["height"], -m["refreshRate"])):
+                label = f"{m['size']['width']} × {m['size']['height']}  ·  {m['refreshRate']:.2f} Hz"
+                if label not in seen:
+                    seen[label] = m["id"]; combo.addItem(label, m["id"])
+            if cur:
+                combo.setCurrentIndex(max(0, combo.findData(cur["id"])))
+            apply = QPushButton("APPLY"); apply.setObjectName("primary")
+            apply.clicked.connect(lambda _=False, name=o["name"], cb=combo, old=o.get("currentModeId"): self.apply(name, cb.currentData(), old))
+            g.addWidget(combo, 2, 0, 1, 2); g.addWidget(apply, 2, 2)
+            self.box.addWidget(c)
+        if not self.box.count():
+            self.box.addWidget(QLabel("No displays found."))
+
+    def apply(self, name, mode_id, old_id):
+        if mode_id == old_id:
+            return
+        run("kscreen-doctor", f"output.{name}.mode.{mode_id}")
+        box = QMessageBox(self); box.setWindowTitle("Keep this display setting?")
+        box.setText(f"Keep the new setting for {name}?\nSwitching back in 15 seconds.")
+        keep = box.addButton("KEEP", QMessageBox.AcceptRole); box.addButton("SWITCH BACK", QMessageBox.RejectRole)
+        left = [15]
+
+        def tick():
+            left[0] -= 1
+            box.setText(f"Keep the new setting for {name}?\nSwitching back in {left[0]} seconds.")
+            if left[0] <= 0:
+                box.reject()
+        t = QTimer(box); t.timeout.connect(tick); t.start(1000)
+        box.exec()
+        if box.clickedButton() is not keep:
+            run("kscreen-doctor", f"output.{name}.mode.{old_id}")
+        QTimer.singleShot(800, self.refresh)
+
+
+# ---------------- Sound ----------------
+
+class SoundPage(Page):
+    def __init__(self):
+        super().__init__("Sound", "Choose where sound plays and set the volume.")
+        c = card(); g = QVBoxLayout(c); g.setContentsMargins(16, 14, 16, 14); g.setSpacing(10)
+        g.addWidget(section("Output"))
+        self.outputs = QListWidget(); self.outputs.setObjectName("places"); self.outputs.setFixedHeight(170)
+        self.outputs.itemClicked.connect(self.set_default); g.addWidget(self.outputs)
+        g.addWidget(section("Volume"))
+        row = QHBoxLayout()
+        self.slider = QSlider(Qt.Horizontal); self.slider.setRange(0, 150)
+        self.vol = value("—", True); self.vol.setFixedWidth(80)
+        self.mute = QPushButton("MUTE"); self.mute.setCheckable(True)
+        row.addWidget(self.slider, 1); row.addWidget(self.vol); row.addWidget(self.mute); g.addLayout(row)
+        self.v.addWidget(c); self.v.addStretch()
+        self.slider.valueChanged.connect(lambda v: self.vol.setText(f"{v}%"))
+        self.slider.sliderReleased.connect(lambda: run("pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{self.slider.value()}%"))
+        self.mute.clicked.connect(lambda on: (run("pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if on else "0"),
+                                             self.mute.setText("MUTED" if on else "MUTE")))
+
+    def refresh(self):
+        try:
+            sinks = json.loads(run("pactl", "-f", "json", "list", "sinks"))
+        except ValueError:
+            sinks = []
+        default = run("pactl", "get-default-sink")
+        self.outputs.clear()
+        for s in sinks:
+            name, desc = s.get("name"), s.get("description", s.get("name"))
+            self.outputs.addItem(("●  " if name == default else "○  ") + desc)
+            self.outputs.item(self.outputs.count() - 1).setData(Qt.UserRole, name)
+            if name == default:
+                vols = [int(str(ch.get("value_percent", "0")).rstrip("%")) for ch in s.get("volume", {}).values()]
+                v = max(vols) if vols else 0
+                self.slider.blockSignals(True); self.slider.setValue(v); self.slider.blockSignals(False)
+                self.vol.setText(f"{v}%")
+                m = bool(s.get("mute")); self.mute.setChecked(m); self.mute.setText("MUTED" if m else "MUTE")
+
+    def set_default(self, item):
+        run("pactl", "set-default-sink", item.data(Qt.UserRole)); self.refresh()
+
+
+# ---------------- Network ----------------
+
+class NetworkPage(Page):
+    def __init__(self):
+        super().__init__("Network", "Your connections. Use Advanced for Wi-Fi passwords, VPNs and other changes.")
+        self.box = QVBoxLayout(); self.box.setSpacing(10); self.v.addLayout(self.box); self.v.addStretch()
+
+    def refresh(self):
+        while self.box.count():
+            w = self.box.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        for line in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines():
+            parts = re.split(r"(?<!\\):", line)
+            if len(parts) < 4 or parts[1] in ("loopback",) or parts[0].startswith(("veth", "docker", "br-")):
+                continue
+            dev, typ, state, conn = parts[0].replace("\\:", ":"), parts[1], parts[2], parts[3]
+            c = card(); g = QGridLayout(c); g.setContentsMargins(16, 12, 16, 12)
+            nice = {"ethernet": "Wired", "wifi": "Wi-Fi", "bt": "Bluetooth", "tun": "VPN / tunnel"}.get(typ, typ)
+            g.addWidget(section(f"{nice}  ·  {dev}"), 0, 0)
+            on = state.startswith("connected")
+            st = QLabel("CONNECTED" if on else state.upper()); st.setFont(head_font(14, True, 1.5))
+            st.setStyleSheet(f"color: {G['lime'] if on else G['muted']};"); g.addWidget(st, 0, 1, Qt.AlignRight)
+            ip = run("nmcli", "-g", "IP4.ADDRESS", "device", "show", dev).split("|")[0] if on else ""
+            g.addWidget(value(conn or "Not connected"), 1, 0)
+            if ip:
+                g.addWidget(QLabel(ip), 1, 1, Qt.AlignRight)
+            self.box.addWidget(c)
+
+
+# ---------------- gpuos ----------------
+
+class GpuosPage(Page):
+    changed = Signal(dict)
+
+    def __init__(self):
+        super().__init__("gpuos", "Options for gpuos itself.")
+        self.cfg = load()
+        c = card(); g = QVBoxLayout(c); g.setContentsMargins(16, 14, 16, 14); g.setSpacing(10)
+        g.addWidget(section("Apps moved aside during game mode"))
+        self.demote = QLineEdit(", ".join(self.cfg["demote"])); g.addWidget(self.demote)
+        hint = QLabel("Comma-separated app names. Protected apps (built-in list plus ~/.config/gpuos/protected.txt) are always skipped.")
+        hint.setObjectName("muted"); hint.setWordWrap(True); g.addWidget(hint)
+        g.addWidget(section("Look"))
+        self.anim = QCheckBox("Animated background (always pauses during games)"); self.anim.setChecked(self.cfg["animation"]); g.addWidget(self.anim)
+        g.addWidget(section("gx assistant model"))
+        self.model = QComboBox()
+        for label, key in (("Automatic: Nemotron 3 Ultra, falls back to 3.5 Super", "auto"),
+                           ("Nemotron 3 Ultra only", "nvidia/nemotron-3-ultra-550b-a55b"),
+                           ("Nemotron 3.5 Super only", "nvidia/nemotron-3.5-super-vl-120b-a12b")):
+            self.model.addItem(label, key)
+        self.model.setCurrentIndex(max(0, self.model.findData(self.cfg["ai_model"]))); g.addWidget(self.model)
+        save_btn = QPushButton("SAVE"); save_btn.setObjectName("primary"); save_btn.clicked.connect(self.save)
+        self.saved = QLabel(""); self.saved.setObjectName("muted")
+        row = QHBoxLayout(); row.addWidget(save_btn); row.addWidget(self.saved, 1); g.addLayout(row)
+        self.v.addWidget(c); self.v.addStretch()
+
+    def save(self):
+        self.cfg = {**load(), "demote": [x.strip() for x in self.demote.text().split(",") if x.strip()],
+                    "animation": self.anim.isChecked(), "ai_model": self.model.currentData()}
+        save(self.cfg); self.changed.emit(self.cfg)
+        self.saved.setText(f"Saved {time.strftime('%H:%M:%S')}")
+
+
+# ---------------- About ----------------
+
+class AboutPage(Page):
+    def __init__(self):
+        super().__init__("About this PC")
+        self.grid = QGridLayout(); self.grid.setHorizontalSpacing(24); self.grid.setVerticalSpacing(10)
+        c = card(); c.setLayout(self.grid); self.grid.setContentsMargins(16, 14, 16, 14)
+        self.v.addWidget(c); self.v.addStretch()
+
+    def refresh(self):
+        while self.grid.count():
+            w = self.grid.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        osname = "Linux"
+        try:
+            osname = re.search(r'PRETTY_NAME="([^"]+)"', open("/etc/os-release").read()).group(1)
+        except (OSError, AttributeError):
+            pass
+        cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "—")
+        mem = int(next(l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemTotal"))) / 1024 / 1024
+        gpu = run("nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader").split(", ")
+        cuda = (re.search(r"CUDA Version: ([\d.]+)", run("nvidia-smi")) or [None, "—"])[1]
+        up = float(open("/proc/uptime").read().split()[0])
+        rows = [("gpuos", "v0 · built on " + osname), ("Kernel", platform.release()), ("CPU", cpu),
+                ("Memory", f"{mem:.0f} GB"), ("GPU", f"{gpu[0]} · {gpu[1]}" if len(gpu) == 3 else "—"),
+                ("NVIDIA driver", f"{gpu[2]} · CUDA {cuda}" if len(gpu) == 3 else "—"),
+                ("Uptime", f"{int(up // 86400)} days, {int(up % 86400 // 3600)} hours")]
+        for i, (k, v) in enumerate(rows):
+            self.grid.addWidget(section(k), i, 0); self.grid.addWidget(value(v), i, 1)
+
+
+class Settings(QWidget):
+    title_changed = Signal(str)
+    open_external = Signal(str)     # e.g. "KDE System Settings"
+    changed = Signal(dict)
+
+    def __init__(self, page=None, parent=None):
+        super().__init__(parent)
+        root = QHBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(18)
+        side = QVBoxLayout(); side.setSpacing(8)
+        self.nav = QListWidget(); self.nav.setObjectName("places"); self.nav.setFixedWidth(180)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.pages = QStackedWidget()
+        self.gpuos = GpuosPage(); self.gpuos.changed.connect(self.changed.emit)
+        for name, p in (("▣  Display", DisplayPage()), ("♪  Sound", SoundPage()), ("⇅  Network", NetworkPage()),
+                        ("◆  gpuos", self.gpuos), ("ⓘ  About", AboutPage())):
+            self.nav.addItem(name); self.pages.addWidget(p)
+        self.nav.currentRowChanged.connect(self.show_page)
+        side.addWidget(self.nav, 1)
+        adv = QPushButton("ADVANCED…"); adv.setToolTip("Open KDE's full System Settings")
+        adv.clicked.connect(lambda: self.open_external.emit("KDE System Settings")); side.addWidget(adv)
+        root.addLayout(side); root.addWidget(self.pages, 1)
+        names = ["display", "sound", "network", "gpuos", "about"]
+        row = names.index(page) if page in names else 0
+        self.nav.setCurrentRow(row); self.show_page(row)  # load the first page's content now
+
+    def show_page(self, i):
+        self.pages.setCurrentIndex(i); self.pages.currentWidget().refresh()
+        self.title_changed.emit(self.nav.item(i).text().split("  ", 1)[-1])
+
+    def focus(self):
+        self.nav.setFocus()
+
+    def shutdown(self):
+        pass
