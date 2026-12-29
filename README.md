@@ -6,6 +6,9 @@ and puts your games, apps, hardware and an AI assistant on one green screen.
 
 ![gpuos library](docs/screenshot-library.png)
 
+> **Developers wanted:** the goal is a standalone, install-from-USB gaming OS built around gpuos.
+> Read [VISION.md](VISION.md) for the plan and where help is needed.
+
 > Early, experimental project. It runs on its author's PC (KDE Plasma 6 on Wayland, RTX 4070 Ti,
 > Intel 12th-gen hybrid CPU). Expect rough edges on other setups — that's what contributors are for.
 
