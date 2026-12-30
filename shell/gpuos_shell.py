@@ -1594,6 +1594,17 @@ def load_fonts():
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if f.endswith(".ttf"):
             QFontDatabase.addApplicationFont(os.path.join(d, f))
+    if hostos.IS_WINDOWS:
+        # Linux gets the icon glyphs (⏻ ▶ ⟳ ◀ ✕ ...) from Noto Sans; Windows has Segoe UI Symbol.
+        # Load it explicitly so it also works where Qt can't see system fonts (offscreen/CI).
+        fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+        fallback = []
+        for file, family in (("seguisym.ttf", "Segoe UI Symbol"), ("seguiemj.ttf", "Segoe UI Emoji"), ("segoeui.ttf", "Segoe UI")):
+            if os.path.exists(os.path.join(fonts, file)):
+                QFontDatabase.addApplicationFont(os.path.join(fonts, file))
+                fallback.append(family)
+        for fam in (HEAD, BODY, "Hack"):
+            QFont.insertSubstitutions(fam, fallback)
 
 
 def main():
