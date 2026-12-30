@@ -2,11 +2,14 @@
 
 Places sidebar, grid or detail view, back/forward/up, path bar, filter, and the usual file actions
 (open, rename, move to Trash, new folder, copy/cut/paste, open a gpuos Terminal here).
-Deleting always goes to the Trash (gio trash), never a permanent delete.
+Deleting always goes to the Trash (gio trash on Linux, the Recycle Bin on Windows), never a permanent delete.
 """
 import os
 import shutil
 import subprocess
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "layer"))
+import hostos  # noqa: E402  (platform layer: Linux or Windows)
 
 from PySide6.QtCore import QDir, QModelIndex, QSize, QStorageInfo, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
@@ -139,11 +142,15 @@ class Files(QWidget):
                    ("▤  Documents", xdg("DOCUMENTS", "~/Documents")), ("◩  Pictures", xdg("PICTURES", "~/Pictures")),
                    ("♪  Music", xdg("MUSIC", "~/Music")), ("▶  Videos", xdg("VIDEOS", "~/Videos")),
                    ("◆  gpuos", os.path.join(home, "gpuos")),
-                   ("🎮  Steam games", os.path.join(home, ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common")),
-                   ("🗑  Trash", os.path.join(home, ".local/share/Trash/files"))]
+                   ("🎮  Steam games", os.path.join(hostos.steam_root(), "steamapps", "common"))]
+        if not hostos.IS_WINDOWS:  # the Windows Recycle Bin isn't a normal folder
+            entries.append(("🗑  Trash", os.path.join(home, ".local/share/Trash/files")))
         for vol in QStorageInfo.mountedVolumes():
             r = vol.rootPath()
-            if vol.isValid() and vol.isReady() and (r == "/" or r.startswith(("/media", "/mnt", "/run/media"))):
+            if hostos.IS_WINDOWS:
+                if vol.isValid() and vol.isReady():  # C:\, D:\ ...
+                    entries.append((f"⛁  {vol.displayName() or r}  ·  {human(vol.bytesFree())}", r))
+            elif vol.isValid() and vol.isReady() and (r == "/" or r.startswith(("/media", "/mnt", "/run/media"))):
                 entries.append((f"⛁  {vol.displayName() if r != '/' else 'System'}  ·  {human(vol.bytesFree())}", r))
         self.places.clear()
         for name, p in entries:
@@ -272,6 +279,12 @@ class Files(QWidget):
             return
         names = ", ".join(os.path.basename(p) for p in sel[:3]) + (f" and {len(sel) - 3} more" if len(sel) > 3 else "")
         if QMessageBox.question(self, "Move to Trash", f"Move {names} to the Trash?") != QMessageBox.Yes:
+            return
+        if hostos.IS_WINDOWS:  # Qt moves files to the Recycle Bin
+            from PySide6.QtCore import QFile
+            failed = [p for p in sel if not QFile.moveToTrash(p)]
+            self.status.setText("Moved to the Recycle Bin" if not failed
+                                else f"Couldn't move {len(failed)} item(s) to the Recycle Bin")
             return
         r = subprocess.run(["gio", "trash", "--", *sel], capture_output=True, text=True)
         self.status.setText("Moved to Trash" if r.returncode == 0 else f"Couldn't move to Trash: {r.stderr.strip()[:120]}")

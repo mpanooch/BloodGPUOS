@@ -1,0 +1,2 @@
+# Extra packages on Windows (installed by install-windows.ps1 on top of requirements.txt)
+psutil==6.1.1

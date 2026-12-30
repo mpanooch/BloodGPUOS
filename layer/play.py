@@ -22,7 +22,10 @@ DEFAULT_DEMOTE = ["spotify", "discover"]
 # Processes game mode must never touch. Built-in defaults, plus one regular expression per line in
 # ~/.config/gpuos/protected.txt (kept on your PC, not in the repository) for your own important apps.
 PROTECTED_DEFAULTS = [r"java", r"python", r"cron", r"claude", r"sshd", r"systemd"]
-PROTECTED_FILE = os.path.expanduser("~/.config/gpuos/protected.txt")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hostos  # noqa: E402  (platform layer)
+
+PROTECTED_FILE = hostos.config_path("protected.txt")  # ~/.config/gpuos on Linux, %APPDATA%\gpuos on Windows
 
 
 def _load_protected():
@@ -276,6 +279,8 @@ def cmd_run(args):
 
 
 def main():
+    if not hostos.FEATURES["game_mode"]:
+        sys.exit(f"play: game mode is not available on {hostos.platform_name()} yet")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="sub", required=True)
     s = sub.add_parser("status"); s.add_argument("--demote", nargs="*")

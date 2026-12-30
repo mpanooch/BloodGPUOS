@@ -1,9 +1,13 @@
 """gpuos Browser — a web browser built into gpuos (Qt WebEngine, the Chromium engine).
 
 Its own green toolbar; web pages use dark mode. Cookies and logins are kept in
-~/.local/share/gpuos/browser (separate from Google Chrome's).
+the gpuos data folder (~/.local/share/gpuos/browser, or %LOCALAPPDATA%\\gpuos\\browser on Windows),
+separate from Google Chrome's.
 """
 import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "layer"))
+import hostos  # noqa: E402  (platform layer: Linux or Windows)
 
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
@@ -11,7 +15,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 HOME = "https://www.google.com"
-DATA = os.path.expanduser("~/.local/share/gpuos/browser")
+DATA = os.path.join(hostos.data_dir(), "browser")
 _profile = None
 
 

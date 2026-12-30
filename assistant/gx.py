@@ -17,7 +17,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -25,6 +24,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "layer"))
+import hostos  # noqa: E402  (everything platform-specific: Linux or Windows)
 import play  # noqa: E402  (gamer layer: cores, app scopes, protection rules)
 
 API = "https://integrate.api.nvidia.com/v1"
@@ -34,10 +34,10 @@ FALLBACK = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 # account can't use Ultra yet (NVIDIA answers 404 "Not found for account").
 MODELS = [os.environ["GX_MODEL"]] if os.environ.get("GX_MODEL") else [PRIMARY, FALLBACK]
 MODEL = MODELS[0]
-KEY_FILE = os.path.expanduser("~/.config/gpuos/nvidia_api_key")
+KEY_FILE = hostos.config_path("nvidia_api_key")
 PLAY = os.path.join(HERE, "..", "layer", "play.py")
 
-SYSTEM = """You are gx, the built-in assistant of gpuos, a gaming-focused layer on this Linux PC
+SYSTEM = """You are gx, the built-in assistant of gpuos, a gaming-focused layer on this """ + hostos.platform_name() + """ PC
 (NVIDIA GPU; on Intel hybrid CPUs, games use the fast P-cores and background apps the E-cores).
 Help the user game: check hardware, explain performance, suggest settings, and launch games (including Steam games) in game mode.
 GPU power-limit changes are made by the user on the GPU TUNING page; you can read the tuning state but not change it.
@@ -45,6 +45,9 @@ Use tools to get real numbers instead of guessing. Game mode puts the game on th
 moves named background apps to the E-cores at low priority, restoring them afterwards. Protected processes
 (the user's protected-apps list) are never touched. Launching a game always asks the
 user to confirm. Be brief and plain; say when you are unsure."""
+if not hostos.FEATURES["game_mode"]:
+    SYSTEM += ("\nOn this PC (" + hostos.platform_name() + ") gpuos game mode is not available yet: games start "
+               "normally, without core pinning or app demotion. Say so if the user asks about game mode.")
 
 TOOLS = [
     {"type": "function", "function": {
@@ -82,20 +85,17 @@ TOOLS = [
 # ---------------- tools (run locally) ----------------
 
 def sh(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout.strip()
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout.strip()
+    except (OSError, subprocess.SubprocessError):  # e.g. nvidia-smi missing (no NVIDIA driver)
+        return ""
 
 
 def t_system_status(_):
     gpu = sh(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,"
               "power.draw,clocks.gr,clocks.mem", "--format=csv,noheader,nounits"])
     g = [x.strip() for x in gpu.split(",")] if gpu else []
-    load1, load5, _ = os.getloadavg()
-    mem = {}
-    for line in open("/proc/meminfo"):
-        k, v = line.split(":")
-        mem[k] = int(v.split()[0]) // 1024
-    out = {"cpu": {"load_1min": round(load1, 2), "load_5min": round(load5, 2), "threads": os.cpu_count()},
-           "ram_mb": {"total": mem["MemTotal"], "available": mem["MemAvailable"]}}
+    out = {"cpu": hostos.cpu_status(), "ram_mb": hostos.ram_mb()}
     if len(g) == 8:
         out["gpu"] = {"name": g[0], "util_pct": g[1], "vram_used_mb": g[2], "vram_total_mb": g[3],
                       "temp_c": g[4], "power_w": g[5], "core_mhz": g[6], "mem_mhz": g[7]}
@@ -103,6 +103,8 @@ def t_system_status(_):
 
 
 def t_list_apps(_):
+    if not hostos.FEATURES["game_mode"]:
+        return {"apps": [], "note": "game mode is not available on " + hostos.platform_name() + " yet"}
     apps = []
     for unit in play.running_scopes():
         if not unit.startswith("app-"):
@@ -113,6 +115,8 @@ def t_list_apps(_):
 
 
 def t_game_mode_preview(args):
+    if not hostos.FEATURES["game_mode"]:
+        return {"note": "game mode is not available on " + hostos.platform_name() + " yet; games start normally"}
     names = args.get("demote") or play.DEFAULT_DEMOTE
     rows = [{"unit": u, "action": "skip (protected)" if why else "demote"} for u, _p, why in play.candidates(names)]
     return {"p_cores": play.P_CORES, "e_cores": play.E_CORES, "filters": names, "matches": rows}
@@ -130,9 +134,11 @@ CONFIRM = confirm_terminal  # the window app swaps in a dialog
 
 
 def game_command(cmd, demote, steam_appid=None):
+    if not hostos.FEATURES["game_mode"]:  # no game mode on this platform yet: start the game as it is
+        return hostos.split_command(cmd)
     if steam_appid:  # Steam starts the game itself; play.py waits for and pins the game process
         return [sys.executable, PLAY, "run", "--steam-appid", str(steam_appid), "--demote", *demote, "--", *shlex.split(cmd)]
-    return [sys.executable, PLAY, "run", "--demote", *demote, "--", "sh", "-c", cmd]
+    return [sys.executable, PLAY, "run", "--demote", *demote, "--", *hostos.shell_argv(cmd)]
 
 
 def run_game(cmd, demote=None, capture=False, steam_appid=None):
@@ -162,7 +168,7 @@ def t_launch_game(args):
 
 # ---------------- game library (shared with the gpuos Shell window) ----------------
 
-GAMES_FILE = os.path.expanduser("~/.config/gpuos/games.json")
+GAMES_FILE = hostos.config_path("games.json")
 DEMO_GAMES = [
     {"name": "Frame Benchmark", "command": os.path.normpath(os.path.join(HERE, "..", "layer", "framebench")) + " 1500 2700000"},
     {"name": "GPU Job System", "command": os.path.normpath(os.path.join(HERE, "..", "jobs")) + " 16384 5000 64"},
@@ -183,19 +189,19 @@ def save_games(games):
 
 # ---------------- Steam (Flatpak) ----------------
 
-STEAM_APP = "com.valvesoftware.Steam"
-STEAM_ROOT = os.path.expanduser("~/.var/app/com.valvesoftware.Steam/.local/share/Steam")
+STEAM_ROOT = hostos.steam_root()
 NOT_GAMES = re.compile(r"Proton|Steam Linux Runtime|Steamworks|Redistributable|SteamVR", re.I)
 
 
 def steam_installed():
-    return bool(shutil.which("flatpak")) and os.path.isdir(STEAM_ROOT)
+    return hostos.steam_installed()
 
 
 def steam_libraries():
     libs = [STEAM_ROOT]
     try:
-        libs += re.findall(r'"path"\s+"([^"]+)"', open(os.path.join(STEAM_ROOT, "steamapps", "libraryfolders.vdf")).read())
+        vdf = open(os.path.join(STEAM_ROOT, "steamapps", "libraryfolders.vdf"), errors="replace").read()
+        libs += [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', vdf)]  # Windows: "D:\\Games"
     except OSError:
         pass
     return list(dict.fromkeys(libs))
@@ -230,7 +236,7 @@ def steam_games():
             appid = re.search(r'"appid"\s+"(\d+)"', txt); name = re.search(r'"name"\s+"([^"]+)"', txt)
             if appid and name and not NOT_GAMES.search(name.group(1)):
                 games.append({"name": name.group(1), "steam_appid": appid.group(1), "art": steam_art(appid.group(1)),
-                              "command": f"flatpak run {STEAM_APP} steam://rungameid/{appid.group(1)}"})
+                              "command": hostos.steam_game_command(appid.group(1))})
     return games
 
 
@@ -241,8 +247,7 @@ def all_games():
 
 
 def steam_big_picture():
-    subprocess.Popen(["flatpak", "run", STEAM_APP, "-gamepadui"], stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    hostos.spawn(hostos.steam_big_picture_argv())
 
 
 # ---------------- NVIDIA GPU tuning ----------------
@@ -253,25 +258,24 @@ TUNE_FIELDS = ["power.limit", "power.default_limit", "power.min_limit", "power.m
 
 
 def gpu_tuning():
-    out = subprocess.run(["nvidia-smi", f"--query-gpu={','.join(TUNE_FIELDS)}", "--format=csv,noheader,nounits"],
-                         capture_output=True, text=True, timeout=15).stdout.strip().splitlines()
+    out = sh(["nvidia-smi", f"--query-gpu={','.join(TUNE_FIELDS)}", "--format=csv,noheader,nounits"]).splitlines()
     if not out:
         return {}
     return dict(zip(TUNE_FIELDS, [v.strip() for v in out[0].split(",")]))
 
 
 def tuning_command(action, value=None):
-    """Command to change a GPU setting. Needs root, so it goes through pkexec (KDE password prompt).
-    Settings last until reboot."""
+    """Command to change a GPU setting. Needs admin rights: a password prompt (pkexec) on Linux,
+    a UAC prompt on Windows.  Settings last until reboot."""
     t = gpu_tuning()
     lo, hi, default = float(t["power.min_limit"]), float(t["power.max_limit"]), float(t["power.default_limit"])
     if action == "power":
         w = int(max(lo, min(hi, float(value))))
-        return ["pkexec", "nvidia-smi", "-pl", str(w)]
+        return hostos.admin_argv([["nvidia-smi", "-pl", str(w)]])
     if action == "persist":
-        return ["pkexec", "nvidia-smi", "-pm", "1" if value else "0"]
+        return hostos.admin_argv([["nvidia-smi", "-pm", "1" if value else "0"]])
     if action == "reset":
-        return ["pkexec", "sh", "-c", f"nvidia-smi -pl {int(default)} && nvidia-smi -rgc"]
+        return hostos.admin_argv([["nvidia-smi", "-pl", str(int(default))], ["nvidia-smi", "-rgc"]])
     raise ValueError(action)
 
 
@@ -414,9 +418,13 @@ def main():
             print(f"{g['name']:24s} {kind}{g.get('url') or g.get('command', '')}")
         return
     if args[:1] == ["shell"]:
-        venv_py = os.path.join(HERE, "..", ".venv", "bin", "python")  # has PySide6
+        bindir = ("Scripts", "pythonw.exe") if hostos.IS_WINDOWS else ("bin", "python")
+        venv_py = os.path.join(HERE, "..", ".venv", *bindir)  # has PySide6
         py = venv_py if os.path.exists(venv_py) else sys.executable
-        os.execv(py, [py, os.path.join(HERE, "..", "shell", "gpuos_shell.py")])
+        shell = os.path.join(HERE, "..", "shell", "gpuos_shell.py")
+        if hostos.IS_WINDOWS:  # execv on Windows starts a new process anyway; let it run on its own
+            hostos.spawn([py, shell]); return
+        os.execv(py, [py, shell])
     if args[:1] == ["--selftest"]:
         for name in ("system_status", "list_apps", "game_mode_preview"):
             print(f"== {name}\n{json.dumps(TOOL_FUNCS[name]({}), indent=1)}")

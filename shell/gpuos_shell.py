@@ -17,6 +17,7 @@ from collections import deque
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "assistant"))
 import gx  # noqa: E402
+hostos = gx.hostos  # platform layer (layer/hostos.py): Linux or Windows
 
 # Qt binding: PySide6 (from ~/gpuos/.venv) first, PyQt5 as a fallback.
 try:
@@ -42,12 +43,16 @@ except ImportError:
     from PyQt5.QtWidgets import QTabBar  # noqa: E402
     QT_BINDING = "PyQt5"
 
-try:  # app tabs need KWin + QtDBus (PySide6 build)
+try:  # app tabs need KWin + QtDBus (PySide6 build); Linux only for now
     import wm  # noqa: E402
+    if not hostos.FEATURES["app_tabs"]:
+        wm = None
 except Exception:
     wm = None
-try:  # built-in gpuos Terminal and Browser (PySide6 build)
+try:  # built-in gpuos Terminal (Linux pty; Windows port pending) and Browser (PySide6 build)
     import term  # noqa: E402
+    if not hostos.FEATURES["terminal"]:
+        term = None
 except Exception:
     term = None
 try:
@@ -64,7 +69,7 @@ try:
 except Exception:
     files = settings = None
 
-NV_LOGO = "/usr/share/pixmaps/nvidia-settings.png"  # installed by the NVIDIA driver
+NV_LOGO = hostos.nv_logo() or ""  # installed by the NVIDIA driver on Linux; none on Windows
 SESSION = "--session" in sys.argv or os.environ.get("GPUOS_SESSION") == "1"  # running as its own login session
 
 # ---- palette: every green has a job ----
@@ -423,9 +428,8 @@ class GameWorker(QThread):
 
     def run(self):
         if not self.use_mode:  # game mode switched OFF: just start the game
-            import shlex
             import subprocess
-            r = subprocess.run(shlex.split(self.game["command"]), capture_output=True, text=True)
+            r = subprocess.run(hostos.split_command(self.game["command"]), capture_output=True, text=True)
             self.done.emit(self.game["name"], r.returncode, (r.stdout + r.stderr).strip()); return
         rc, out = gx.run_game(self.game["command"], self.demote, capture=True, steam_appid=self.game.get("steam_appid"))
         self.done.emit(self.game["name"], rc, out)
@@ -442,8 +446,11 @@ class ConfirmBridge(QObject):
     def _show(self, cmd, demote):
         if hasattr(self.parent, "front"):
             self.parent.front()
-        r = QMessageBox.question(self.parent, "Launch in game mode?",
-                                 f"gx wants to launch:\n\n{cmd}\n\nApps moved aside while playing: {', '.join(demote)}")
+        if hostos.FEATURES["game_mode"]:
+            r = QMessageBox.question(self.parent, "Launch in game mode?",
+                                     f"gx wants to launch:\n\n{cmd}\n\nApps moved aside while playing: {', '.join(demote)}")
+        else:
+            r = QMessageBox.question(self.parent, "Launch game?", f"gx wants to launch:\n\n{cmd}")
         self.answer = r == QMessageBox.Yes
         self.event.set()
 
@@ -471,7 +478,8 @@ class StatsPanel(HudPanel):
         self.clocks = label("", "muted"); v.addWidget(self.clocks)
         v.addStretch()
         cores = label(f"GAME  ▸  P-cores {gx.play.P_CORES[0]}–{gx.play.P_CORES[-1]}\n"
-                      f"BACKGROUND  ▸  E-cores {gx.play.E_CORES[0]}–{gx.play.E_CORES[-1]}" if gx.play.E_CORES else "", "muted")
+                      f"BACKGROUND  ▸  E-cores {gx.play.E_CORES[0]}–{gx.play.E_CORES[-1]}"
+                      if gx.play.E_CORES and hostos.FEATURES["game_mode"] else "", "muted")
         cores.setFont(head_font(14, QFont.DemiBold, 1)); v.addWidget(cores)
 
     def update_stats(self, s):
@@ -487,9 +495,12 @@ class StatsPanel(HudPanel):
             self.vram.set(used / tot, f"{used / 1024:.1f} / {tot / 1024:.0f} GB")
             self.clocks.setText(f"CORE {g['core_mhz']} MHz   ·   MEM {g['mem_mhz']} MHz")
         c, r = s.get("cpu"), s.get("ram_mb")
-        if c:
+        if c and "load_1min" in c:  # Linux: load average
             frac = c["load_1min"] / c["threads"]
             self.cpu.set(frac, f"{c['load_1min']:.1f} / {c['threads']}", hot=frac > 0.85)
+        elif c and "util_pct" in c:  # Windows: CPU use in %
+            frac = c["util_pct"] / 100
+            self.cpu.set(frac, f"{c['util_pct']:.0f}%  ·  {c['threads']} threads", hot=frac > 0.85)
         if r:
             used = r["total"] - r["available"]
             self.ram.set(used / r["total"], f"{used / 1024:.0f} / {r['total'] / 1024:.0f} GB")
@@ -588,7 +599,7 @@ class Tile(QAbstractButton):
         p.setFont(head_font(14, QFont.Bold, 1.5)); p.setPen(qc(G["lime"] if self.hover else G["nv"]))
         is_app = self.game.get("type") in ("web", "app")
         p.drawText(QRectF(r.x() + 16, art.bottom() + 40, r.width() - 32, 22), Qt.AlignLeft | Qt.AlignVCenter,
-                   "▶  OPEN" if is_app else "▶  PLAY  ·  GAME MODE")
+                   "▶  OPEN" if is_app else ("▶  PLAY  ·  GAME MODE" if hostos.FEATURES["game_mode"] else "▶  PLAY"))
         p.setPen(QPen(qc(G["lime"] if self.hover else G["nv"], 255 if self.hover else 140), 1.5)); p.setBrush(Qt.NoBrush)
         p.drawPolygon(poly)
         p.end()
@@ -597,19 +608,19 @@ class Tile(QAbstractButton):
 # Sites whose video is copy-protected: the gpuos Browser can't play them, so they open with Chrome's app mode.
 DRM_SITES = ("netflix.", "disneyplus.", "primevideo.", "amazon.", "hulu.", "max.com", "hbomax.", "paramountplus.",
              "stan.com.au", "binge.com.au", "open.spotify.com", "music.apple.", "tv.apple.", "crunchyroll.")
-CHROME = ["flatpak", "run", "com.google.Chrome"]
+CHROME = hostos.chrome_argv() or []  # Chrome (or Edge on Windows); [] = not installed
 CHROME_CLASSES = ["google-chrome", "com.google.chrome", "chrome-"]
 
 
 def needs_chrome(url):
-    return any(d in url.lower() for d in DRM_SITES)
+    return bool(CHROME) and any(d in url.lower() for d in DRM_SITES)
 
 
 def popular_apps():
     """One-click apps for the + ADD menu (installed apps are used when present)."""
     import shutil
     installed = set()
-    if shutil.which("flatpak"):
+    if hostos.IS_LINUX and shutil.which("flatpak"):
         import subprocess
         installed = set(subprocess.run(["flatpak", "list", "--app", "--columns=application"],
                                        capture_output=True, text=True).stdout.split())
@@ -695,6 +706,8 @@ class LibraryPanel(HudPanel):
         self.demote = QLineEdit(", ".join(gx.play.DEFAULT_DEMOTE))
         self.demote.setToolTip("App names pushed onto the E-cores at low priority during a game. Protected apps are always skipped.")
         dm.addWidget(self.demote, 1); v.addLayout(dm)
+        if not hostos.FEATURES["game_mode"]:  # nothing is moved aside without game mode
+            l.hide(); self.demote.hide()
         self.grid_host = QWidget(); self.grid_host.setObjectName("gridhost"); self.grid = QGridLayout(self.grid_host)
         self.grid.setSpacing(18); self.grid.setContentsMargins(0, 6, 0, 0); self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(self.grid_host)
@@ -702,7 +715,8 @@ class LibraryPanel(HudPanel):
         sc.viewport().setAutoFillBackground(False); self.grid_host.setAutoFillBackground(False)
         self.scroll = sc; self.cols = 0; self.tiles = []
         v.addWidget(sc, 1)
-        self.last = label("Click a game to play it in game mode  ·  Steam games are found automatically  ·  right-click your own games to remove", "muted")
+        self.last = label(("Click a game to play it in game mode" if hostos.FEATURES["game_mode"] else "Click a game to play it")
+                          + "  ·  Steam games are found automatically  ·  right-click your own games to remove", "muted")
         self.last.setWordWrap(True); v.addWidget(self.last)
         self.refresh()
 
@@ -803,7 +817,7 @@ class LibraryPanel(HudPanel):
             self.status.emit(f"GAME MODE ON  ·  {g['name'].upper()}")
             self.last.setText(f"Playing {g['name']}… background apps moved to the E-cores.")
         else:
-            self.last.setText(f"Playing {g['name']} (game mode is off).")
+            self.last.setText(f"Playing {g['name']}" + (" (game mode is off)." if hostos.FEATURES["game_mode"] else "…"))
         w = GameWorker(g, self.demote_list(), use); w.done.connect(self.finished); self.workers.append(w); w.start()
 
     def finished(self, name, rc, out):
@@ -829,8 +843,8 @@ class ChatPanel(HudPanel):
         self.btn = QPushButton("SEND"); self.btn.setObjectName("primary"); self.btn.clicked.connect(self.send)
         row.addWidget(self.input, 1); row.addWidget(self.btn); v.addLayout(row)
         self.html = []
-        self.add("gx", "Online. I can check your hardware, explain performance, and launch games in game mode. "
-                       "Launching always asks you first.")
+        self.add("gx", "Online. I can check your hardware, explain performance, and launch games"
+                       + (" in game mode" if hostos.FEATURES["game_mode"] else "") + ". Launching always asks you first.")
 
     def add(self, who, text):
         color = G["mint"] if who == "gx" else G["lime"]
@@ -911,7 +925,8 @@ class TuningPanel(HudPanel):
         h = label("PRESETS", "muted"); h.setFont(head_font(13, QFont.Bold, 2.5)); v.addWidget(h)
         pr = QHBoxLayout(); pr.setSpacing(12)
         self.presets = []
-        for name, desc in (("QUIET", "200 W  ·  cooler, quieter"), ("BALANCED", "NVIDIA default"), ("PERFORMANCE", "max power  ·  persistence on")):
+        perf = "max power  ·  persistence on" if hostos.FEATURES["persistence_mode"] else "max power"
+        for name, desc in (("QUIET", "200 W  ·  cooler, quieter"), ("BALANCED", "NVIDIA default"), ("PERFORMANCE", perf)):
             b = QPushButton(f"{name}\n{desc}"); b.setMinimumHeight(56)
             b.setStyleSheet("text-align: left; padding: 10px 16px; font-size: 16px;")
             b.clicked.connect(lambda _=False, n=name: self.preset(n)); pr.addWidget(b); self.presets.append(b)
@@ -934,11 +949,13 @@ class TuningPanel(HudPanel):
         nvs = QPushButton("ADVANCED…"); nvs.setToolTip("Open NVIDIA's own settings app"); nvs.clicked.connect(self.open_nvidia_settings)
         for w in (self.persist, reset, nvs):
             row.addWidget(w)
+        self.persist.setVisible(hostos.FEATURES["persistence_mode"])  # Linux-only nvidia-smi feature
         row.addStretch(); v.addLayout(row)
         h3 = label("PROGRAMS USING THE GPU", "muted"); h3.setFont(head_font(13, QFont.Bold, 2.5)); v.addWidget(h3)
         self.procs = QListWidget(); self.procs.setObjectName("procs"); self.procs.setMinimumHeight(80)
         v.addWidget(self.procs, 1)
-        self.status = label("Changes ask for your password and last until you restart the PC.", "muted")
+        self.status = label(("Changes ask Windows for permission" if hostos.IS_WINDOWS else "Changes ask for your password")
+                            + " and last until you restart the PC.", "muted")
         self.status.setWordWrap(True); v.addWidget(self.status)
         self.refresh()
         tm = QTimer(self); tm.timeout.connect(self.refresh); tm.start(2000)
@@ -988,10 +1005,8 @@ class TuningPanel(HudPanel):
         self.procs.clear()
         for pid, typ, name, mib in sorted(rows, key=lambda r: -int(r[3])):
             kind = {"G": "graphics", "C": "compute", "C+G": "both"}.get(typ, typ)
-            try:  # nvidia-smi cuts long names short; the system knows the real one
-                pname = open(f"/proc/{pid}/comm").read().strip()
-            except OSError:
-                pname = os.path.basename(name.split()[0])
+            # nvidia-smi cuts long names short; the system knows the real one
+            pname = hostos.proc_name(pid, os.path.basename(name.split()[0]))
             self.procs.addItem(f"{int(mib):>6} MiB   {kind:<9} {pname[:40]}  (pid {pid})")
         if not rows:
             self.procs.addItem("No programs are using the GPU right now.")
@@ -999,15 +1014,16 @@ class TuningPanel(HudPanel):
     def run_cmd(self, argv, what):
         if self.worker and self.worker.isRunning():
             return
-        self.status.setText(f"{what}… enter your password in the prompt.")
+        self.status.setText(f"{what}… " + ("allow the change in the Windows prompt." if hostos.IS_WINDOWS
+                                            else "enter your password in the prompt."))
         self.worker = TuneWorker(argv)
         self.worker.done.connect(lambda rc, out: self.finished(rc, out, what)); self.worker.start()
 
     def finished(self, rc, out, what):
         if rc == 0:
             self.status.setText(f"✓ {what}. Lasts until you restart the PC.")
-        elif rc in (126, 127):
-            self.status.setText(f"{what}: cancelled (no password given).")
+        elif hostos.admin_cancelled(rc):
+            self.status.setText(f"{what}: cancelled.")
         else:
             self.status.setText(f"{what} failed: {out.splitlines()[-1] if out else 'code ' + str(rc)}")
         self.t = {}; self.refresh()
@@ -1024,15 +1040,22 @@ class TuningPanel(HudPanel):
             self.run_cmd(gx.tuning_command("reset"), "Balanced preset (NVIDIA defaults)")
         else:
             mx = int(float(t["power.max_limit"]))
-            self.run_cmd(["pkexec", "sh", "-c", f"nvidia-smi -pl {mx} && nvidia-smi -pm 1"], f"Performance preset ({mx} W, persistence on)")
+            if hostos.FEATURES["persistence_mode"]:
+                self.run_cmd(hostos.admin_argv([["nvidia-smi", "-pl", str(mx)], ["nvidia-smi", "-pm", "1"]]),
+                             f"Performance preset ({mx} W, persistence on)")
+            else:
+                self.run_cmd(gx.tuning_command("power", mx), f"Performance preset ({mx} W)")
 
     def toggle_persist(self):
         on = (self.t.get("persistence_mode", "").lower() == "enabled")
         self.run_cmd(gx.tuning_command("persist", not on), f"Persistence mode {'off' if on else 'on'}")
 
     def open_nvidia_settings(self):
-        import subprocess
-        subprocess.Popen(["nvidia-settings"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        argv = hostos.nvidia_settings_argv()
+        if argv:
+            hostos.spawn(argv)
+        else:
+            self.status.setText(f"{hostos.nvidia_settings_name()} isn't installed.")
 
 
 class BuiltinHost(HudPanel):
@@ -1127,7 +1150,7 @@ class Shell(QMainWindow):
         v.addLayout(body, 1)
 
         self.lib.status.connect(self.set_mode)
-        self.lib.mode_enabled = lambda: self.auto
+        self.lib.mode_enabled = lambda: self.auto and hostos.FEATURES["game_mode"]
         self.lib.open_app.connect(self.open_library_app)
         gx.CONFIRM = ConfirmBridge(self)
         self.tick(); t = QTimer(self); t.timeout.connect(self.tick); t.start(1000)
@@ -1296,9 +1319,14 @@ class Shell(QMainWindow):
 
     # ---- automatic game mode ----
     def idle_label(self):
+        if not hostos.FEATURES["game_mode"]:
+            return "GAME MODE · SOON"
         return "GAME MODE · AUTO" if self.auto else "GAME MODE · OFF"
 
     def toggle_auto(self):
+        if not hostos.FEATURES["game_mode"]:
+            self.lib.last.setText(f"Game mode isn't available on {hostos.platform_name()} yet: games start normally.")
+            return
         if self.game_launched() or self.auto_game:
             self.lib.last.setText("A game is running. Game mode turns off by itself when you quit it.")
             return
@@ -1319,7 +1347,7 @@ class Shell(QMainWindow):
 
     def watch_games(self):
         """Every few seconds: is a Steam game running that gpuos didn't launch? Apply or remove game mode."""
-        if not self.auto or self.game_launched():
+        if not hostos.FEATURES["game_mode"] or not self.auto or self.game_launched():
             return  # games launched from the gpuos library already run in game mode
         running = gx.play.running_steam_games()
         if self.auto_game:
@@ -1370,10 +1398,17 @@ class Shell(QMainWindow):
     # name, command, window classes that identify its window (for opening it as a tab)
     BUILTIN = ("Terminal", "Browser", "Files", "Settings", "NVIDIA GPU")  # drawn by gpuos itself
     # outside apps, opened as KWin-managed tabs: name, command, window classes that identify its window
-    APPS = [("Google Chrome", ["flatpak", "run", "com.google.Chrome"], ["google-chrome", "com.google.chrome"]),
-            ("KDE System Settings", ["systemsettings"], ["systemsettings"]),
-            ("NVIDIA X Server Settings", ["nvidia-settings"], ["nvidia-settings"]),
-            ("Dolphin", ["dolphin"], ["org.kde.dolphin"])]
+    if hostos.IS_WINDOWS:
+        APPS = [(n, a, c) for n, a, c in (
+            ("Google Chrome", CHROME, []),
+            ("Windows Settings", ["explorer.exe", "ms-settings:"], []),
+            (hostos.nvidia_settings_name(), hostos.nvidia_settings_argv(), []),
+            ("File Explorer", ["explorer.exe"], [])) if a]
+    else:
+        APPS = [("Google Chrome", ["flatpak", "run", "com.google.Chrome"], ["google-chrome", "com.google.chrome"]),
+                ("KDE System Settings", ["systemsettings"], ["systemsettings"]),
+                ("NVIDIA X Server Settings", ["nvidia-settings"], ["nvidia-settings"]),
+                ("Dolphin", ["dolphin"], ["org.kde.dolphin"])]
 
     def apps_menu(self, btn):
         import shutil
@@ -1422,7 +1457,7 @@ class Shell(QMainWindow):
             if n.lower() == name.lower():
                 if self.tabsys and self.tabsys.ok:
                     self.tabsys.expect(n, classes)
-                subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                hostos.spawn(argv)
                 return True
         return False
 
@@ -1458,19 +1493,21 @@ class Shell(QMainWindow):
         return key
 
     def open_library_app(self, g):
-        import shlex
-        import subprocess
         name = g["name"]
         for key, chip in self.running.items():  # already open: just go back to it
             if chip.findChild(QPushButton, "chipbtn").text() == f"▶ {name.upper()}":
                 chip.findChild(QPushButton, "chipbtn").click(); return
         if g.get("type") == "web":  # Chrome's app mode: just the page, and protected video (Netflix etc.) plays
+            if not CHROME:  # no Chrome/Edge: show it in the gpuos Browser instead
+                if browser:
+                    self.add_browser(browser.Browser(url=g["url"]), name.upper())
+                return
             argv, classes = CHROME + [f"--app={g['url']}", "--start-fullscreen"], CHROME_CLASSES
         else:
-            argv, classes = shlex.split(g["command"]), g.get("classes") or [name.lower()]
+            argv, classes = hostos.split_command(g["command"]), g.get("classes") or [name.lower()]
         if self.tabsys and self.tabsys.ok:
             self.tabsys.expect(name, classes, mode="full")
-        subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        hostos.spawn(argv)
         self.lib.last.setText(f"Opening {name}…")
 
     def add_browser(self, b, label="BROWSER"):
@@ -1540,7 +1577,7 @@ class Shell(QMainWindow):
             self.front()
             what = "restart" if a == rb else "shut down"
             if QMessageBox.question(self, "gpuos", f"Do you want to {what} the PC now?") == QMessageBox.Yes:
-                subprocess.Popen(["systemctl", "reboot" if a == rb else "poweroff"])
+                subprocess.Popen(hostos.power_argv("reboot" if a == rb else "poweroff"))
 
     def closeEvent(self, e):
         for h in list(getattr(self, "builtins", {}).values()):
@@ -1588,7 +1625,8 @@ def main():
         return
     import signal  # stopped from outside (kill, logout): close properly so tabbed apps get their windows back
     signal.signal(signal.SIGTERM, lambda *_: w.close())
-    signal.signal(signal.SIGHUP, lambda *_: w.close())
+    if hasattr(signal, "SIGHUP"):  # not on Windows
+        signal.signal(signal.SIGHUP, lambda *_: w.close())
     pulse = QTimer(); pulse.timeout.connect(lambda: None); pulse.start(300)  # lets Python see signals while Qt runs
     w.showFullScreen()  # gpuos is always full screen
     QTimer.singleShot(800, w.push_tabs)  # tells KWin to keep gpuos below the apps it opens

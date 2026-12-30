@@ -1,0 +1,42 @@
+name: Windows smoke test
+
+# Installs gpuos on a GitHub-hosted Windows machine and renders the shell offscreen.
+# Checks that it installs and starts on Windows; it can't check the GPU (no NVIDIA card),
+# full-screen behaviour or games -- those need a real Windows PC.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (install-windows.ps1)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+      - name: Platform layer
+        shell: pwsh
+        run: |
+          .venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'layer'); import hostos, json; print(hostos.platform_name()); print(json.dumps(hostos.FEATURES)); print(hostos.config_dir(), hostos.steam_root()); print(hostos.cpu_status(), hostos.ram_mb(), hostos.cpu_model())"
+      - name: gx self-test
+        shell: pwsh
+        run: .venv\Scripts\python.exe assistant\gx.py --selftest
+      - name: Render the shell (library, NVIDIA GPU page, built-in apps)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          .venv\Scripts\python.exe shell\gpuos_shell.py --screenshot library.png
+          .venv\Scripts\python.exe shell\gpuos_shell.py --screenshot gpu.png --page 1
+          .venv\Scripts\python.exe shell\gpuos_shell.py --screenshot apps.png --open Settings,Files,Browser
+          if (-not ((Test-Path library.png) -and (Test-Path gpu.png) -and (Test-Path apps.png))) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: "*.png"

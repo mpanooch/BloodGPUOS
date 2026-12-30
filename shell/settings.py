@@ -9,6 +9,9 @@ import platform
 import re
 import subprocess
 import time
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "layer"))
+import hostos  # noqa: E402  (platform layer: Linux or Windows)
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -16,7 +19,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxL
 
 from theme import G, head_font, section
 
-CONFIG = os.path.expanduser("~/.config/gpuos/settings.json")
+CONFIG = hostos.config_path("settings.json")
 DEFAULTS = {"demote": ["spotify", "discover"], "animation": True, "ai_model": "auto"}
 
 
@@ -241,22 +244,32 @@ class AboutPage(Page):
             w = self.grid.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        osname = "Linux"
-        try:
-            osname = re.search(r'PRETTY_NAME="([^"]+)"', open("/etc/os-release").read()).group(1)
-        except (OSError, AttributeError):
-            pass
-        cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "—")
-        mem = int(next(l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemTotal"))) / 1024 / 1024
+        osname = hostos.platform_name()
+        cpu = hostos.cpu_model()
+        mem = hostos.ram_mb()["total"] / 1024
         gpu = run("nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader").split(", ")
         cuda = (re.search(r"CUDA Version: ([\d.]+)", run("nvidia-smi")) or [None, "—"])[1]
-        up = float(open("/proc/uptime").read().split()[0])
-        rows = [("gpuos", "v0 · built on " + osname), ("Kernel", platform.release()), ("CPU", cpu),
+        up = hostos.uptime_s()
+        rows = [("gpuos", ("v0 · running on " if hostos.IS_WINDOWS else "v0 · built on ") + osname),
+                ("Windows build" if hostos.IS_WINDOWS else "Kernel", platform.version() if hostos.IS_WINDOWS else platform.release()),
+                ("CPU", cpu),
                 ("Memory", f"{mem:.0f} GB"), ("GPU", f"{gpu[0]} · {gpu[1]}" if len(gpu) == 3 else "—"),
                 ("NVIDIA driver", f"{gpu[2]} · CUDA {cuda}" if len(gpu) == 3 else "—"),
                 ("Uptime", f"{int(up // 86400)} days, {int(up % 86400 // 3600)} hours")]
         for i, (k, v) in enumerate(rows):
             self.grid.addWidget(section(k), i, 0); self.grid.addWidget(value(v), i, 1)
+
+
+class WindowsLinkPage(Page):
+    """Windows: Display / Sound / Network are changed in Windows Settings (gpuos's own pages use KDE tools)."""
+    def __init__(self, title, page):
+        super().__init__(title, f"{title} settings are in Windows Settings on this PC.")
+        b = QPushButton(f"OPEN WINDOWS {title.upper()} SETTINGS"); b.setObjectName("primary")
+        b.clicked.connect(lambda: hostos.open_uri(hostos.system_settings_uri(page)))
+        row = QHBoxLayout(); row.addWidget(b); row.addStretch(); self.v.addLayout(row); self.v.addStretch()
+
+    def refresh(self):
+        pass
 
 
 class Settings(QWidget):
@@ -272,13 +285,19 @@ class Settings(QWidget):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.pages = QStackedWidget()
         self.gpuos = GpuosPage(); self.gpuos.changed.connect(self.changed.emit)
-        for name, p in (("▣  Display", DisplayPage()), ("♪  Sound", SoundPage()), ("⇅  Network", NetworkPage()),
-                        ("◆  gpuos", self.gpuos), ("ⓘ  About", AboutPage())):
+        if hostos.FEATURES["settings_system"]:
+            sys_pages = (("▣  Display", DisplayPage()), ("♪  Sound", SoundPage()), ("⇅  Network", NetworkPage()))
+        else:  # Windows: these open the matching Windows Settings page
+            sys_pages = (("▣  Display", WindowsLinkPage("Display", "display")),
+                         ("♪  Sound", WindowsLinkPage("Sound", "sound")),
+                         ("⇅  Network", WindowsLinkPage("Network", "network")))
+        for name, p in (*sys_pages, ("◆  gpuos", self.gpuos), ("ⓘ  About", AboutPage())):
             self.nav.addItem(name); self.pages.addWidget(p)
         self.nav.currentRowChanged.connect(self.show_page)
         side.addWidget(self.nav, 1)
-        adv = QPushButton("ADVANCED…"); adv.setToolTip("Open KDE's full System Settings")
-        adv.clicked.connect(lambda: self.open_external.emit("KDE System Settings")); side.addWidget(adv)
+        full = "Windows Settings" if hostos.IS_WINDOWS else "KDE System Settings"
+        adv = QPushButton("ADVANCED…"); adv.setToolTip(f"Open the full {full}")
+        adv.clicked.connect(lambda: self.open_external.emit(full)); side.addWidget(adv)
         root.addLayout(side); root.addWidget(self.pages, 1)
         names = ["display", "sound", "network", "gpuos", "about"]
         row = names.index(page) if page in names else 0

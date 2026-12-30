@@ -1,6 +1,7 @@
 # gpuos
 
-A console-style gaming shell for Linux PCs with NVIDIA graphics. gpuos runs full screen on top of
+A console-style gaming shell for PCs with NVIDIA graphics: Linux (the main target) and, in
+early form, Windows 10/11. gpuos runs full screen on top of
 KDE Plasma's window manager (KWin), either as an app on the KDE desktop or as its own login session,
 and puts your games, apps, hardware and an AI assistant on one green screen.
 
@@ -51,6 +52,31 @@ login screen. Remove it with `sudo ./session/uninstall.sh`.
 gx assistant: get a free key at https://build.nvidia.com and put it in `~/.config/gpuos/nvidia_api_key`
 (or a `.env` file in the repo root containing the bare `nvapi-...` key — it's git-ignored).
 
+## Windows (early)
+
+gpuos also runs on Windows 10/11 as a full-screen app on top of Windows (it can't replace Windows'
+own desktop the way the Linux login session does).
+
+```powershell
+git clone <this repository> gpuos
+cd gpuos
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1   # Python env, Start-menu + desktop shortcut, gx
+```
+
+Then start **gpuos** from the Start menu (or double-click `gpuos.cmd`). Needs Python 3.11–3.13
+(`winget install Python.Python.3.12`) and the NVIDIA driver. Close it with Alt+F4 or the power button.
+
+| Works on Windows | Not yet (Linux only for now) |
+|---|---|
+| Library with Steam games + cover art, your own games, web apps (Netflix etc. via Chrome or Edge app mode) | Game mode (P-core pinning, moving background apps aside) |
+| NVIDIA GPU page: readings, presets, power limit (asks through a UAC prompt) | Outside apps inside gpuos tabs (uses KWin on Linux) |
+| Built-in Browser, Files (Recycle Bin), Settings (gpuos options, About; Display/Sound/Network open Windows Settings) | Built-in Terminal |
+| gx assistant, Steam Big Picture button | Persistence mode (NVIDIA supports it on Linux only), login session |
+
+Everything platform-specific lives in `layer/hostos.py`. The Windows version is new and has only
+been checked automatically (see `.github/workflows/windows-smoke.yml`), not yet on a gaming PC —
+reports welcome. To try the Windows code paths on Linux: `GPUOS_FEATURES_OFF=all gx shell`.
+
 ## Project layout
 
 | Path | What it is |
@@ -62,6 +88,8 @@ gx assistant: get a free key at https://build.nvidia.com and put it in `~/.confi
 | `shell/files.py`, `shell/settings.py` | Built-in file manager and settings |
 | `shell/appart.py` | App tile artwork (Flatpak icons, site icons) |
 | `shell/theme.py` | Shared palette and fonts |
+| `layer/hostos.py` | Platform layer: every Linux/Windows difference (folders, Steam, admin prompts, readings) |
+| `install-windows.ps1`, `gpuos.cmd`, `requirements-windows.txt` | Windows install and launcher |
 | `layer/play.py` | Game mode: P/E-core pinning, background app demotion, Steam game detection |
 | `assistant/gx.py` | gx assistant + `gx` command line (`gx play`, `gx games`, `gx shell`) |
 | `session/` | Login-session scripts |

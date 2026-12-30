@@ -11,8 +11,11 @@ import re
 import shlex
 import urllib.parse
 import urllib.request
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "layer"))
+import hostos  # noqa: E402  (platform layer: Linux or Windows)
 
-CACHE = os.path.expanduser("~/.cache/gpuos/art")
+CACHE = os.path.join(hostos.cache_dir(), "art")
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
 # Sites that don't link a large icon from their home page
 KNOWN = {"netflix.": "https://assets.nflxext.com/en_us/layout/ecweb/netflix-app-icon_152.jpg"}
