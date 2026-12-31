@@ -1,3 +1,5 @@
+<img src="shell/emblem.svg" width="96" alt="BloodGPUOS emblem">
+
 # BloodGPUOS
 
 *(formerly gpuos: commands, folders and the `gx` assistant keep the short name `gpuos`)*
@@ -165,9 +167,10 @@ Build with `nvcc -O2 -arch=sm_89` (adjust the architecture for your GPU).
 
 ## Trademarks
 
-gpuos is an independent project, not affiliated with or endorsed by NVIDIA, Valve or any app vendor.
-The NVIDIA logo shown in the shell is loaded at runtime from the file the NVIDIA driver installs
-(`/usr/share/pixmaps/nvidia-settings.png`) and is not part of this repository. App icons are fetched
+BloodGPUOS is an independent project, not affiliated with or endorsed by NVIDIA, Valve or any app vendor.
+The BloodGPUOS emblem (`shell/emblem.svg`, a blood drop on a GPU chip) is the project's own artwork,
+under the same MIT licence. NVIDIA and GeForce are trademarks of NVIDIA Corporation and appear only as
+text ("Powered by NVIDIA GeForce RTX"). App icons are fetched
 from each app or website on the user's own machine.
 
 ## License

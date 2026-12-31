@@ -69,7 +69,7 @@ try:
 except Exception:
     files = settings = None
 
-NV_LOGO = hostos.nv_logo() or ""  # installed by the NVIDIA driver on Linux; none on Windows
+EMBLEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emblem.svg")  # BloodGPUOS emblem (our own artwork)
 SESSION = "--session" in sys.argv or os.environ.get("GPUOS_SESSION") == "1"  # running as its own login session
 
 # ---- palette (BloodGPUOS red): every colour has a job ----
@@ -208,13 +208,13 @@ def head_font(px, weight=QFont.DemiBold, spacing=0.0):
 # ---------------- background ----------------
 
 class Backdrop(QWidget):
-    """Animated ground: glows, perspective grid floor, drifting particles, light sweep, NVIDIA watermark."""
+    """Animated ground: glows, perspective grid floor, drifting particles, light sweep, emblem watermark."""
 
     def __init__(self):
         super().__init__(); self.setObjectName("root"); self.t = 0.0
         rnd = random.Random(7)
         self.parts = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 2.2), rnd.uniform(0.01, 0.04)) for _ in range(46)]
-        self.logo = QPixmap(NV_LOGO) if os.path.exists(NV_LOGO) else QPixmap()
+        self.logo = QIcon(EMBLEM).pixmap(512, 512) if os.path.exists(EMBLEM) else QPixmap()
         self.timer = QTimer(self); self.timer.timeout.connect(self.step); self.timer.start(50)  # 20 fps
 
     def step(self):
@@ -1089,8 +1089,8 @@ class Shell(QMainWindow):
         v = QVBoxLayout(self.bg); v.setContentsMargins(20, 14, 20, 18); v.setSpacing(16)
 
         bar = QHBoxLayout(); bar.setSpacing(14)
-        if os.path.exists(NV_LOGO):
-            logo = QLabel(); logo.setPixmap(QPixmap(NV_LOGO).scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        if os.path.exists(EMBLEM):
+            logo = QLabel(); logo.setPixmap(QIcon(EMBLEM).pixmap(40, 40))
             bar.addWidget(logo)
         word = QLabel(f"<span style='color:{G['nv']}'>BLOOD</span>GPU<span style='color:{G['lime']}'>OS</span>"); word.setTextFormat(Qt.RichText)
         word.setFont(head_font(32, QFont.Bold, 3)); bar.addWidget(word)
