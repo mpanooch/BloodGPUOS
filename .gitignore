@@ -14,3 +14,9 @@ __pycache__/
 /layer/framebench
 /layer/hog
 /runtime_*
+
+# BloodGPUOS engine build output (engine/build.sh makes these)
+/engine/bloodgpu
+/engine/build/
+/engine/vendor/
+/engine/package.lock

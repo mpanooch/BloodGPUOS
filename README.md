@@ -1,11 +1,13 @@
-# gpuos
+# BloodGPUOS
+
+*(formerly gpuos: commands, folders and the `gx` assistant keep the short name `gpuos`)*
 
 A console-style gaming shell for PCs with NVIDIA graphics: Linux (the main target) and, in
 early form, Windows 10/11. gpuos runs full screen on top of
 KDE Plasma's window manager (KWin), either as an app on the KDE desktop or as its own login session,
 and puts your games, apps, hardware and an AI assistant on one green screen.
 
-![gpuos library](docs/screenshot-library.png)
+![BloodGPUOS library](docs/screenshot-library.png)
 
 > **Developers wanted:** the goal is a standalone, install-from-USB gaming OS built around gpuos.
 > Read [VISION.md](VISION.md) for the plan and where help is needed.
@@ -93,6 +95,7 @@ reports welcome. To try the Windows code paths on Linux: `GPUOS_FEATURES_OFF=all
 | `layer/play.py` | Game mode: P/E-core pinning, background app demotion, Steam game detection |
 | `assistant/gx.py` | gx assistant + `gx` command line (`gx play`, `gx games`, `gx shell`) |
 | `session/` | Login-session scripts |
+| `engine/` | Blood CUDA engine: Blood code driving a CUDA library (`engine/build.sh`) |
 | `runtime.cu`, `jobs.cu`, `bigmem.cu` | CUDA experiments |
 
 ### Scripting gpuos from outside
@@ -118,6 +121,26 @@ Lessons learned (worth knowing before you change `wm.py`):
 - KWin's `/Scripting/ScriptN` numbers shift as scripts unload — use `Scripting.start()`, not `ScriptN.run`.
 - KWin reuses a script loaded from the same file path — write each persistent script to a fresh path.
 - Chrome in full screen can block global shortcuts, so leaving full screen also returns to gpuos.
+
+## Blood CUDA engine
+
+`engine/` is written in [Blood](https://github.com/anomalyco/blood), a new pre-alpha systems language
+(Rust's space, built for AI coding agents), and calls a small CUDA library through Blood's C FFI
+(`extern service` in `engine/main.blood`, `ffi:` block in `engine/package.blood`).
+
+```sh
+# needs nvcc, Blood (curl -fsSL https://blood-lang.org/install.sh | sh) and Clang 16+ (sudo apt install clang lld)
+engine/build.sh                     # -> engine/bloodgpu
+engine/bloodgpu 1048576 600         # objects, frames
+```
+
+It moves N bouncing objects for F frames on the GPU (CUDA, one kernel launch per frame) and on one CPU
+core (pure Blood, same maths), then checks every final position matches exactly (`--fmad=false`).
+Exit code 0 = they match. On an RTX 4070 Ti, 1,048,576 objects x 600 frames: GPU 8.5 us per frame,
+Blood CPU 466 us (~55x; the 16 MB working set fits in the card's 48 MB L2 cache), 0 positions differ.
+The same CPU loop in C (clang -O3) took 542 us, so Blood's CPU code is about as fast as C here.
+The engine is in the Library ("Blood CUDA Engine") and the gx assistant can run it (`engine_bench`).
+Blood is pre-alpha: its syntax changes between releases, so pin the version (built with 0.0.28).
 
 ## CUDA experiments
 

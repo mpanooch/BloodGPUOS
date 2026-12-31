@@ -79,6 +79,13 @@ TOOLS = [
             "command": {"type": "string", "description": "a game name from list_games, or the shell command that starts the game"},
             "demote": {"type": "array", "items": {"type": "string"}}},
             "required": ["command"]}}},
+    {"type": "function", "function": {
+        "name": "engine_bench",
+        "description": "Run the BloodGPUOS engine test (Blood code calling CUDA): moves N objects for F frames on the GPU "
+                       "and on one CPU core, reports microseconds per frame and whether GPU and CPU results match.",
+        "parameters": {"type": "object", "properties": {
+            "entities": {"type": "integer", "description": "number of objects, default 1048576"},
+            "frames": {"type": "integer", "description": "frames to run, default 600"}}}}},
 ]
 
 
@@ -166,12 +173,26 @@ def t_launch_game(args):
     return {"launched": True, "exit_code": rc, "output_tail": out[-800:]}
 
 
+def t_engine_bench(a):
+    if not os.path.exists(ENGINE):
+        return {"error": "engine not built: run engine/build.sh (needs nvcc, Blood and Clang)"}
+    n = max(1, min(int(a.get("entities") or 1048576), 1 << 26))
+    f = max(1, min(int(a.get("frames") or 600), 100000))
+    try:
+        r = subprocess.run([ENGINE, str(n), str(f)], capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"error": str(e)}
+    return {"exit_code": r.returncode, "results_match": r.returncode == 0, "output": r.stdout.strip()[-1500:]}
+
+
 # ---------------- game library (shared with the gpuos Shell window) ----------------
 
+ENGINE = os.path.normpath(os.path.join(HERE, "..", "engine", "bloodgpu"))  # built by engine/build.sh
 GAMES_FILE = hostos.config_path("games.json")
 DEMO_GAMES = [
     {"name": "Frame Benchmark", "command": os.path.normpath(os.path.join(HERE, "..", "layer", "framebench")) + " 1500 2700000"},
     {"name": "GPU Job System", "command": os.path.normpath(os.path.join(HERE, "..", "jobs")) + " 16384 5000 64"},
+    {"name": "Blood CUDA Engine", "command": ENGINE + " 1048576 600"},
 ]
 
 
@@ -293,7 +314,8 @@ def find_game(name):
 TOOL_FUNCS = {"system_status": t_system_status, "list_apps": t_list_apps, "gpu_tuning": lambda a: t_gpu_tuning(a),
               "list_games": lambda a: {"games": [{"name": g["name"], "steam": bool(g.get("steam_appid")),
                                                 "kind": "app" if g.get("type") in ("web", "app") else "game"} for g in all_games()]},
-              "game_mode_preview": t_game_mode_preview, "launch_game": t_launch_game}
+              "game_mode_preview": t_game_mode_preview, "launch_game": t_launch_game,
+              "engine_bench": t_engine_bench}
 
 
 # ---------------- API ----------------

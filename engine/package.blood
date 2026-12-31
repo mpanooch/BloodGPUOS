@@ -1,0 +1,13 @@
+Package {
+    name: "bloodgpu"
+    version: "0.1.0"
+    entry: "bloodgpu.main"
+    ffi: Ffi {
+        symbols: ["gpuos_gpu_*"]
+        linux: Link {
+            libs: ["gpuos_gpu", "cudart_static", "stdc++", "dl", "rt"]
+            lib_dirs: ["vendor/lib"]
+            ld_flags: ["-pthread"]
+        }
+    }
+}

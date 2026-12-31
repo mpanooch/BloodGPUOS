@@ -1,0 +1,122 @@
+namespace bloodgpu
+
+// BloodGPUOS engine: Blood code that drives the CUDA library in vendor/lib.
+// Usage: bloodgpu [ENTITIES] [FRAMES]  (default 1048576 600). Exit 0 = GPU and CPU agree.
+
+/// The CUDA library in vendor/lib (built from cuda/gpuos_gpu.cu).
+pub extern service Gpu {
+    fn name(mut buf: [u8]) -> i32 = "gpuos_gpu_name";
+    fn init(x: [f32], y: [f32], vx: [f32], vy: [f32]) -> i32 = "gpuos_gpu_init";
+    fn run(frames: u32, dt: f32, mut us: f64) -> i32 = "gpuos_gpu_run";
+    fn read(mut x: [f32], mut y: [f32]) -> i32 = "gpuos_gpu_read";
+    fn free() = "gpuos_gpu_free";
+}
+
+pub struct World { x: Vec<f32>, y: Vec<f32>, vx: Vec<f32>, vy: Vec<f32> }
+
+@overflow(wrap)
+priv fn lcg(s: u32) -> u32 { s * 1664525u32 + 1013904223u32 }
+
+/// Same random start for CPU and GPU.
+pub fn make_world(n: u64) -> World {
+    let w = World { x: [], y: [], vx: [], vy: [] }
+    let s: u32 = 12345u32
+    for _i in 0..n {
+        s = lcg(s)
+        w.x.push((s >> 8).to_f32() / 16777216.0f32 * 1000.0f32)
+        s = lcg(s)
+        w.y.push((s >> 8).to_f32() / 16777216.0f32 * 1000.0f32)
+        s = lcg(s)
+        w.vx.push((s >> 8).to_f32() / 16777216.0f32 * 200.0f32 - 100.0f32)
+        s = lcg(s)
+        w.vy.push((s >> 8).to_f32() / 16777216.0f32 * 200.0f32 - 100.0f32)
+    }
+    w
+}
+
+/// One frame on the CPU, written in Blood; same maths as the CUDA kernel.
+pub fn step(mut w: World, dt: f32) {
+    for i in 0..w.x.len() {
+        let px = w.x[i] + w.vx[i] * dt
+        let py = w.y[i] + w.vy[i] * dt
+        if px < 0.0f32 || px > 1000.0f32 { w.vx[i] = 0.0f32 - w.vx[i]; px = w.x[i] }
+        if py < 0.0f32 || py > 1000.0f32 { w.vy[i] = 0.0f32 - w.vy[i]; py = w.y[i] }
+        w.x[i] = px
+        w.y[i] = py
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let a = std.os.args()
+    let n: u64 = 1048576u64
+    let frames: u32 = 600u32
+    if a.len() > 0u64 { n = std.num.parse_u64(a[0u64]) catch { std.Malformed { .. } => 1048576u64, std.Overflow { .. } => 1048576u64 } }
+    if a.len() > 1u64 { frames = (std.num.parse_u64(a[1u64]) catch { std.Malformed { .. } => 600u64, std.Overflow { .. } => 600u64 }).to_u32() }
+    if n == 0u64 { n = 1u64 }
+    provide { Gpu } { run_test(n, frames)? }
+}
+
+priv fn run_test(n: u64, frames: u32) -> u8 needs { std.sys.Stdio, std.sys.Clock, Gpu } fails { std.sys.IoError } {
+    let dt: f32 = 0.016f32
+
+    let buf = Vec.filled(256u64, 0u8)
+    let k = Gpu.name(mut buf)
+    if k < 0i32 {
+        std.sys.Stdio.write_out(std.bytes.of_str("no CUDA GPU found\n"))?
+        return 1u8
+    }
+    let gpu_name = std.text.from_utf8(buf.slice(0u64, k.to_u64())) catch { std.Malformed { .. } => "?" }
+    std.sys.Stdio.write_out(std.bytes.of_str("GPU: $gpu_name\nEntities: $n, frames: $frames\n"))?
+
+    // GPU run (CUDA, called from Blood)
+    let start = make_world(n)
+    if Gpu.init(start.x, start.y, start.vx, start.vy) != 0i32 {
+        std.sys.Stdio.write_out(std.bytes.of_str("GPU init failed\n"))?
+        return 1u8
+    }
+    let gpu_us: f64 = 0.0f64
+    let rc = Gpu.run(frames, dt, mut gpu_us)
+    let gx = Vec.filled(n, 0.0f32)
+    let gy = Vec.filled(n, 0.0f32)
+    let rc2 = Gpu.read(mut gx, mut gy)
+    Gpu.free()
+    if rc != 0i32 || rc2 != 0i32 {
+        std.sys.Stdio.write_out(std.bytes.of_str("GPU run failed\n"))?
+        return 1u8
+    }
+
+    // CPU run (pure Blood, one core)
+    let w = make_world(n)
+    let t = std.time.Timer.start()
+    for _f in 0u32..frames { step(mut w, dt) }
+    let cpu_us = t.elapsed_ns().to_f64() / 1000.0f64
+
+    // Compare positions exactly
+    let mismatches: u64 = 0
+    for i in 0..n {
+        if w.x[i] != gx[i] || w.y[i] != gy[i] { mismatches += 1 }
+    }
+    let gpu_frame = gpu_us / frames.to_f64()
+    let cpu_frame = cpu_us / frames.to_f64()
+    let speedup = cpu_us / gpu_us
+    let out = "GPU (CUDA via Blood FFI): ${std.text.show(gpu_frame)} us per frame\n"
+    out.push("CPU (Blood, 1 core):      ${std.text.show(cpu_frame)} us per frame\n")
+    out.push("GPU is ${std.text.show(speedup)}x faster\n")
+    out.push("Positions that differ: $mismatches of $n\n")
+    std.sys.Stdio.write_out(std.bytes.of_str(out))?
+    if mismatches == 0u64 { 0u8 } else { 2u8 }
+}
+
+test "world is deterministic" {
+    let a = make_world(100u64)
+    let b = make_world(100u64)
+    assert a.x[50u64] == b.x[50u64]
+    assert a.x[0u64] >= 0.0f32 && a.x[0u64] <= 1000.0f32
+}
+
+test "step bounces off the wall" {
+    let w = World { x: [999.0f32], y: [500.0f32], vx: [100.0f32], vy: [0.0f32] }
+    step(mut w, 0.016f32)
+    assert w.x[0u64] == 999.0f32
+    assert w.vx[0u64] == -100.0f32
+}

@@ -1,19 +1,19 @@
-"""gpuos theme — the palette and fonts every gpuos app shares."""
+"""BloodGPUOS theme (blood red) — the palette and fonts every gpuos app shares."""
 
 G = {
-    "void": "#030805",     # window ground
-    "deep": "#071309",
-    "nv": "#76B900",       # NVIDIA green: primary accent, borders, active state
-    "lime": "#A8F03C",     # highlights, hover, peaks
-    "mint": "#39E6A0",     # cool green: assistant, secondary data
-    "forest": "#2E5A12",   # gradient starts, tracks
-    "moss": "#15290D",     # quiet fills
-    "ink": "#E8F5E1",
-    "muted": "#86A38A",
-    "warn": "#E8D35A", "bad": "#FF6B5A",
+    "void": "#070304",     # window ground (near-black, red cast)
+    "deep": "#12060A",
+    "nv": "#D3122F",       # blood red: primary accent, borders, active state
+    "lime": "#FF4D5E",     # highlights, hover, peaks
+    "mint": "#FF8A70",     # ember: assistant, secondary data
+    "forest": "#5A0E18",   # gradient starts, tracks
+    "moss": "#2A0A10",     # quiet fills
+    "ink": "#F7E9EB",
+    "muted": "#A88A8F",
+    "warn": "#E8D35A", "bad": "#FFA23A",
 }
-TILE_HUES = [("#1F4A0A", "#76B900"), ("#0B3D2C", "#39E6A0"), ("#2C4A06", "#A8F03C"),
-             ("#123A1A", "#5FD068"), ("#24400C", "#9AD62A"), ("#0E3326", "#2FC48A")]
+TILE_HUES = [("#4A0A12", "#D3122F"), ("#3D0B1E", "#FF8A70"), ("#4A1406", "#FF4D5E"),
+             ("#3A0A0A", "#C0392B"), ("#40081A", "#E0336B"), ("#33101A", "#B8325A")]
 HEAD = "Rajdhani"
 BODY = "Exo 2"
 MONO = "Hack"

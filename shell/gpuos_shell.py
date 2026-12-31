@@ -72,21 +72,21 @@ except Exception:
 NV_LOGO = hostos.nv_logo() or ""  # installed by the NVIDIA driver on Linux; none on Windows
 SESSION = "--session" in sys.argv or os.environ.get("GPUOS_SESSION") == "1"  # running as its own login session
 
-# ---- palette: every green has a job ----
+# ---- palette (BloodGPUOS red): every colour has a job ----
 G = {
-    "void": "#030805",     # window ground
-    "deep": "#071309",
-    "nv": "#76B900",       # NVIDIA green: primary accent, borders, active state
-    "lime": "#A8F03C",     # highlights, hover, peaks
-    "mint": "#39E6A0",     # cool green: assistant, secondary data
-    "forest": "#2E5A12",   # gradient starts, tracks
-    "moss": "#15290D",     # quiet fills
-    "ink": "#E8F5E1",
-    "muted": "#86A38A",
-    "warn": "#E8D35A", "bad": "#FF6B5A",
+    "void": "#070304",     # window ground (near-black, red cast)
+    "deep": "#12060A",
+    "nv": "#D3122F",       # blood red: primary accent, borders, active state
+    "lime": "#FF4D5E",     # highlights, hover, peaks
+    "mint": "#FF8A70",     # ember: assistant, secondary data
+    "forest": "#5A0E18",   # gradient starts, tracks
+    "moss": "#2A0A10",     # quiet fills
+    "ink": "#F7E9EB",
+    "muted": "#A88A8F",
+    "warn": "#E8D35A", "bad": "#FFA23A",
 }
-TILE_HUES = [("#1F4A0A", "#76B900"), ("#0B3D2C", "#39E6A0"), ("#2C4A06", "#A8F03C"),
-             ("#123A1A", "#5FD068"), ("#24400C", "#9AD62A"), ("#0E3326", "#2FC48A")]
+TILE_HUES = [("#4A0A12", "#D3122F"), ("#3D0B1E", "#FF8A70"), ("#4A1406", "#FF4D5E"),
+             ("#3A0A0A", "#C0392B"), ("#40081A", "#E0336B"), ("#33101A", "#B8325A")]
 HEAD = "Rajdhani"
 BODY = "Exo 2"
 
@@ -99,25 +99,25 @@ QSS = f"""
 QWidget {{ color: {G['ink']}; font-family: '{BODY}', 'Noto Sans'; font-size: 13px; }}
 QLabel {{ background: transparent; }}
 QLabel#muted {{ color: {G['muted']}; }}
-QLabel#pill {{ background: rgba(21,41,13,0.8); border: 1px solid rgba(118,185,0,0.35); border-radius: 12px;
+QLabel#pill {{ background: rgba(42,10,16,0.8); border: 1px solid rgba(211,18,47,0.35); border-radius: 12px;
               padding: 3px 12px; color: {G['muted']}; font-family: '{HEAD}'; font-size: 14px; font-weight: 600;
               letter-spacing: 1px; }}
-QPushButton {{ background: rgba(21,41,13,0.85); border: 1px solid rgba(118,185,0,0.4); border-radius: 4px;
+QPushButton {{ background: rgba(42,10,16,0.85); border: 1px solid rgba(211,18,47,0.4); border-radius: 4px;
               padding: 7px 14px; font-family: '{HEAD}'; font-size: 15px; font-weight: 600; letter-spacing: 1px; }}
 QPushButton:hover, QPushButton:focus {{ border-color: {G['lime']}; color: {G['lime']}; }}
 QPushButton#primary {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {G['lime']}, stop:1 {G['nv']});
-              color: #071309; border: none; }}
+              color: #12060A; border: none; }}
 QPushButton#primary:hover {{ color: #000; }}
 QPushButton#primary:disabled {{ background: {G['forest']}; color: {G['muted']}; }}
-QLineEdit {{ background: rgba(4,12,6,0.85); border: 1px solid rgba(118,185,0,0.3); border-radius: 4px;
+QLineEdit {{ background: rgba(12,4,6,0.85); border: 1px solid rgba(211,18,47,0.3); border-radius: 4px;
             padding: 8px 10px; selection-background-color: {G['nv']}; }}
 QLineEdit:focus {{ border-color: {G['nv']}; }}
 QTextBrowser {{ background: transparent; border: none; }}
 QScrollArea, QScrollArea > QWidget > QWidget, QWidget#gridhost {{ background: transparent; border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 6px; }}
-QScrollBar::handle:vertical {{ background: rgba(118,185,0,0.45); border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical {{ background: rgba(211,18,47,0.45); border-radius: 3px; min-height: 30px; }}
 QScrollBar:horizontal {{ background: transparent; height: 6px; }}
-QScrollBar::handle:horizontal {{ background: rgba(118,185,0,0.45); border-radius: 3px; min-width: 30px; }}
+QScrollBar::handle:horizontal {{ background: rgba(211,18,47,0.45); border-radius: 3px; min-width: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QMenu {{ background: {G['deep']}; border: 1px solid {G['nv']}; }}
 QMenu::item:selected {{ background: {G['moss']}; color: {G['lime']}; }}
@@ -126,54 +126,54 @@ QPushButton#nav {{ background: transparent; border: none; border-bottom: 2px sol
               padding: 6px 4px; color: {G['muted']}; font-size: 16px; letter-spacing: 2px; }}
 QPushButton#nav:hover {{ color: {G['lime']}; }}
 QPushButton#nav:checked {{ color: {G['ink']}; border-bottom: 2px solid {G['nv']}; }}
-QPushButton#modebtn {{ background: rgba(21,41,13,0.8); border: 1px solid rgba(118,185,0,0.35); border-radius: 12px;
+QPushButton#modebtn {{ background: rgba(42,10,16,0.8); border: 1px solid rgba(211,18,47,0.35); border-radius: 12px;
               padding: 4px 14px; color: {G['muted']}; font-size: 14px; }}
 QPushButton#modebtn:hover {{ border-color: {G['lime']}; color: {G['lime']}; }}
 QPushButton#steam {{ border-color: {G['mint']}; color: {G['mint']}; }}
-QSlider::groove:horizontal {{ height: 6px; background: rgba(46,90,18,0.6); border-radius: 3px; }}
+QSlider::groove:horizontal {{ height: 6px; background: rgba(90,14,24,0.6); border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {G['forest']}, stop:1 {G['lime']}); border-radius: 3px; }}
 QSlider::handle:horizontal {{ background: {G['lime']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
 QTabBar {{ background: transparent; }}
-QTabBar::tab {{ background: rgba(21,41,13,0.88); border: 1px solid rgba(118,185,0,0.35); border-bottom: none;
+QTabBar::tab {{ background: rgba(42,10,16,0.88); border: 1px solid rgba(211,18,47,0.35); border-bottom: none;
               padding: 8px 14px 8px 16px; margin-right: 4px; min-width: 90px; color: {G['muted']};
               font-family: '{HEAD}'; font-size: 15px; font-weight: 600; letter-spacing: 1.5px;
               border-top-left-radius: 10px; max-width: 230px; }}
 QTabBar::tab:hover {{ color: {G['lime']}; }}
-QTabBar::tab:selected {{ background: rgba(118,185,0,0.20); color: {G['ink']}; border-color: {G['nv']};
+QTabBar::tab:selected {{ background: rgba(211,18,47,0.20); color: {G['ink']}; border-color: {G['nv']};
               border-top: 2px solid {G['lime']}; }}
 QTabBar::close-button {{ image: url(%CLOSE%); subcontrol-position: right; margin-left: 6px; }}
-QTabBar::close-button:hover {{ background: rgba(168,240,60,0.25); border-radius: 3px; }}
+QTabBar::close-button:hover {{ background: rgba(255,77,94,0.25); border-radius: 3px; }}
 QPushButton#popout {{ background: transparent; border: none; padding: 0 4px; color: {G['muted']}; font-size: 14px; }}
 QPushButton#popout:hover {{ color: {G['lime']}; }}
 QPushButton#navbtn {{ padding: 6px 0; font-size: 16px; }}
 QLineEdit#address {{ font-family: '{BODY}'; font-size: 13px; padding: 7px 12px; border-radius: 14px; }}
 QProgressBar#loadbar {{ background: transparent; border: none; }}
 QProgressBar#loadbar::chunk {{ background: {G['lime']}; }}
-QListWidget#places {{ background: rgba(4,12,6,0.6); border: 1px solid rgba(118,185,0,0.25); border-radius: 6px;
+QListWidget#places {{ background: rgba(12,4,6,0.6); border: 1px solid rgba(211,18,47,0.25); border-radius: 6px;
               padding: 6px; outline: none; font-size: 14px; }}
 QListWidget#places::item {{ padding: 8px 8px; border-radius: 4px; color: {G['ink']}; }}
-QListWidget#places::item:hover {{ background: rgba(118,185,0,0.12); }}
-QListWidget#places::item:selected {{ background: rgba(118,185,0,0.28); color: {G['lime']}; }}
-QFrame#card {{ background: rgba(4,12,6,0.65); border: 1px solid rgba(118,185,0,0.28); border-radius: 6px; }}
-QListView#filegrid, QTreeView#filelist {{ background: rgba(3,10,5,0.75); border: 1px solid rgba(118,185,0,0.25);
-              border-radius: 6px; outline: none; selection-background-color: rgba(118,185,0,0.30);
-              selection-color: {G['ink']}; alternate-background-color: rgba(118,185,0,0.04); }}
+QListWidget#places::item:hover {{ background: rgba(211,18,47,0.12); }}
+QListWidget#places::item:selected {{ background: rgba(211,18,47,0.28); color: {G['lime']}; }}
+QFrame#card {{ background: rgba(12,4,6,0.65); border: 1px solid rgba(211,18,47,0.28); border-radius: 6px; }}
+QListView#filegrid, QTreeView#filelist {{ background: rgba(10,3,5,0.75); border: 1px solid rgba(211,18,47,0.25);
+              border-radius: 6px; outline: none; selection-background-color: rgba(211,18,47,0.30);
+              selection-color: {G['ink']}; alternate-background-color: rgba(211,18,47,0.04); }}
 QListView#filegrid::item {{ padding: 4px; border-radius: 6px; }}
-QListView#filegrid::item:hover, QTreeView#filelist::item:hover {{ background: rgba(118,185,0,0.12); }}
-QListView#filegrid::item:selected, QTreeView#filelist::item:selected {{ background: rgba(118,185,0,0.30); color: {G['lime']}; }}
-QHeaderView::section {{ background: rgba(21,41,13,0.9); color: {G['muted']}; border: none;
-              border-right: 1px solid rgba(118,185,0,0.2); padding: 6px 8px; font-family: '{HEAD}';
+QListView#filegrid::item:hover, QTreeView#filelist::item:hover {{ background: rgba(211,18,47,0.12); }}
+QListView#filegrid::item:selected, QTreeView#filelist::item:selected {{ background: rgba(211,18,47,0.30); color: {G['lime']}; }}
+QHeaderView::section {{ background: rgba(42,10,16,0.9); color: {G['muted']}; border: none;
+              border-right: 1px solid rgba(211,18,47,0.2); padding: 6px 8px; font-family: '{HEAD}';
               font-size: 13px; font-weight: 600; letter-spacing: 1.5px; }}
-QComboBox {{ background: rgba(4,12,6,0.85); border: 1px solid rgba(118,185,0,0.35); border-radius: 4px; padding: 7px 10px; }}
+QComboBox {{ background: rgba(12,4,6,0.85); border: 1px solid rgba(211,18,47,0.35); border-radius: 4px; padding: 7px 10px; }}
 QComboBox:hover {{ border-color: {G['lime']}; }}
 QComboBox QAbstractItemView {{ background: {G['deep']}; border: 1px solid {G['nv']}; selection-background-color: {G['moss']};
               selection-color: {G['lime']}; }}
 QCheckBox {{ spacing: 10px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {G['nv']}; border-radius: 3px; background: rgba(4,12,6,0.85); }}
+QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {G['nv']}; border-radius: 3px; background: rgba(12,4,6,0.85); }}
 QCheckBox::indicator:checked {{ background: {G['nv']}; }}
-QListWidget#procs {{ background: rgba(4,12,6,0.6); border: 1px solid rgba(118,185,0,0.25); border-radius: 6px;
+QListWidget#procs {{ background: rgba(12,4,6,0.6); border: 1px solid rgba(211,18,47,0.25); border-radius: 6px;
               font-family: 'Hack'; font-size: 12px; outline: none; }}
-QFrame#chip {{ background: rgba(118,185,0,0.16); border: 1px solid {G['nv']}; border-radius: 4px; }}
+QFrame#chip {{ background: rgba(211,18,47,0.16); border: 1px solid {G['nv']}; border-radius: 4px; }}
 QPushButton#chipbtn {{ background: transparent; border: none; padding: 4px 6px; color: {G['lime']}; font-size: 14px; }}
 QPushButton#chipbtn:hover {{ color: {G['ink']}; }}
 QPushButton#chipx {{ background: transparent; border: none; padding: 4px 8px; color: {G['muted']}; font-size: 14px; }}
@@ -232,7 +232,7 @@ class Backdrop(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         w, h, t = self.width(), self.height(), self.t
-        bg = QLinearGradient(0, 0, 0, h); bg.setColorAt(0, qc("#030805")); bg.setColorAt(1, qc("#06120A"))
+        bg = QLinearGradient(0, 0, 0, h); bg.setColorAt(0, qc("#070304")); bg.setColorAt(1, qc("#110508"))
         p.fillRect(self.rect(), bg)
 
         for cx, cy, rad, col, a in ((w * 0.86, h * 0.08, w * 0.55, G["nv"], 70), (w * 0.08, h * 0.95, w * 0.5, G["mint"], 38),
@@ -252,7 +252,7 @@ class Backdrop(QWidget):
             y = hz + (h - hz) * f * f
             p.setPen(QPen(qc(G["nv"], int(8 + 70 * f)), 1))
             p.drawLine(QPointF(0, y), QPointF(w, y))
-        hzfade = QLinearGradient(0, hz - 2, 0, hz + 60); hzfade.setColorAt(0, qc("#05100A", 255)); hzfade.setColorAt(1, qc("#05100A", 0))
+        hzfade = QLinearGradient(0, hz - 2, 0, hz + 60); hzfade.setColorAt(0, qc("#0E0407", 255)); hzfade.setColorAt(1, qc("#0E0407", 0))
         p.fillRect(QRectF(0, hz - 2, w, 62), QBrush(hzfade))
         p.setPen(QPen(qc(G["lime"], 70), 1)); p.drawLine(QPointF(0, hz), QPointF(w, hz))
 
@@ -279,7 +279,7 @@ class Backdrop(QWidget):
 
 
 class HudPanel(QFrame):
-    """Glass panel with chamfered corners, green corner brackets and a title."""
+    """Glass panel with chamfered corners, red corner brackets and a title."""
 
     def __init__(self, title, accent=None):
         super().__init__(); self.title = title; self.accent = accent or G["nv"]
@@ -290,7 +290,7 @@ class HudPanel(QFrame):
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         poly = chamfer(r, 16)
         fill = QLinearGradient(0, 0, 0, r.height())
-        fill.setColorAt(0, QColor(12, 30, 16, 205)); fill.setColorAt(1, QColor(5, 14, 8, 215))
+        fill.setColorAt(0, QColor(30, 10, 14, 205)); fill.setColorAt(1, QColor(14, 5, 8, 215))
         p.setBrush(fill); p.setPen(QPen(qc(self.accent, 60), 1)); p.drawPolygon(poly)
         p.setPen(QPen(qc(self.accent, 230), 2))
         x, y, w, h, c = r.x(), r.y(), r.width(), r.height(), 16
@@ -380,7 +380,7 @@ class SegMeter(QWidget):
             r = QRectF(i * (sw + gap), 24, sw, 9)
             if i < lit:
                 f = i / (n - 1)
-                col = QColor(G["warn"]) if self.hot else QColor.fromRgbF(0.18 + 0.48 * f, 0.36 + 0.58 * f, 0.07 + 0.17 * f)
+                col = QColor(G["warn"]) if self.hot else QColor.fromRgbF(0.35 + 0.65 * f, 0.04 + 0.26 * f, 0.08 + 0.29 * f)
                 p.fillRect(r, col)
             else:
                 p.fillRect(r, qc(G["forest"], 90))
@@ -529,7 +529,7 @@ class Tile(QAbstractButton):
                     h, sat, val, a = c.getHsv()
                     if a > 128 and sat * val > score:
                         best, score = c, sat * val
-            if best is None or score < 60 * 120:  # grey/white icon: use the gpuos green
+            if best is None or score < 60 * 120:  # grey/white icon: use the accent red
                 self.tint = QColor(G["forest"])
             else:
                 h, sat, val, _a = best.getHsv()
@@ -547,7 +547,7 @@ class Tile(QAbstractButton):
         poly = chamfer(r, 18)
         if self.hover:
             p.setPen(QPen(qc(G["lime"], 70), 6)); p.setBrush(Qt.NoBrush); p.drawPolygon(poly)
-        p.setPen(Qt.NoPen); p.setBrush(QColor(6, 16, 9, 235)); p.drawPolygon(poly)
+        p.setPen(Qt.NoPen); p.setBrush(QColor(16, 6, 9, 235)); p.drawPolygon(poly)
         art = QRectF(r.x(), r.y(), r.width(), 132)
         path = QPainterPath(); path.addPolygon(poly)
         p.save(); p.setClipPath(path)
@@ -565,7 +565,7 @@ class Tile(QAbstractButton):
             side = int(min(art.height() - 30, 92))
             ic = self.icon.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             p.drawPixmap(int(art.center().x() - ic.width() / 2), int(art.center().y() - ic.height() / 2), ic)
-        if not self.pix.isNull():  # real cover art, cropped to fill, with a green grade
+        if not self.pix.isNull():  # real cover art, cropped to fill, with a red grade
             sc = self.pix.scaled(int(art.width()), int(art.height()), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
             p.drawPixmap(int(art.x()), int(art.y()), sc, int((sc.width() - art.width()) / 2), int((sc.height() - art.height()) / 2),
                          int(art.width()), int(art.height()))
@@ -588,11 +588,11 @@ class Tile(QAbstractButton):
         badge = "STEAM" if self.game.get("steam_appid") else ("APP" if self.game.get("type") in ("web", "app") else "")
         if badge == "APP":
             b = QRectF(r.right() - 56, r.y() + 10, 44, 20)
-            p.setPen(Qt.NoPen); p.setBrush(QColor(3, 8, 5, 200)); p.drawPolygon(chamfer(b, 6))
+            p.setPen(Qt.NoPen); p.setBrush(QColor(8, 3, 5, 200)); p.drawPolygon(chamfer(b, 6))
             p.setPen(qc(G["lime"])); p.setFont(head_font(12, QFont.Bold, 2)); p.drawText(b, Qt.AlignCenter, "APP")
         if self.game.get("steam_appid"):
             b = QRectF(r.right() - 74, r.y() + 10, 62, 20)
-            p.setPen(Qt.NoPen); p.setBrush(QColor(3, 8, 5, 200)); p.drawPolygon(chamfer(b, 6))
+            p.setPen(Qt.NoPen); p.setBrush(QColor(8, 3, 5, 200)); p.drawPolygon(chamfer(b, 6))
             p.setPen(qc(G["mint"])); p.setFont(head_font(12, QFont.Bold, 2)); p.drawText(b, Qt.AlignCenter, "STEAM")
         p.setFont(head_font(19, QFont.Bold, 0.5)); p.setPen(qc(G["ink"]))
         p.drawText(QRectF(r.x() + 16, art.bottom() + 12, r.width() - 32, 26), Qt.AlignLeft | Qt.AlignVCenter, self.game["name"])
@@ -897,7 +897,7 @@ class Readout(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(QPen(qc(G["nv"], 60), 1)); p.setBrush(QColor(4, 12, 6, 170)); p.drawPolygon(chamfer(r, 10))
+        p.setPen(QPen(qc(G["nv"], 60), 1)); p.setBrush(QColor(12, 4, 6, 170)); p.drawPolygon(chamfer(r, 10))
         p.setPen(qc(G["muted"])); p.setFont(head_font(12, QFont.DemiBold, 2))
         p.drawText(QRectF(14, 8, r.width() - 20, 16), Qt.AlignLeft | Qt.AlignVCenter, self.title)
         p.setPen(qc(G["ink"])); p.setFont(head_font(28, QFont.Bold, 0.5))
@@ -1059,7 +1059,7 @@ class TuningPanel(HudPanel):
 
 
 class BuiltinHost(HudPanel):
-    """Green frame around a built-in gpuos app (Terminal, Browser)."""
+    """Red frame around a built-in gpuos app (Terminal, Browser)."""
 
     def __init__(self, title, widget, accent=None):
         super().__init__(title, accent)
@@ -1081,7 +1081,7 @@ class AppHost(HudPanel):
 
 class Shell(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("gpuos"); self.resize(1480, 900)
+        super().__init__(); self.setWindowTitle("BloodGPUOS"); self.resize(1480, 900)
         icon = os.path.join(HERE, "gpuos.svg")
         if os.path.exists(icon):
             self.setWindowIcon(QIcon(icon))
@@ -1092,7 +1092,7 @@ class Shell(QMainWindow):
         if os.path.exists(NV_LOGO):
             logo = QLabel(); logo.setPixmap(QPixmap(NV_LOGO).scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             bar.addWidget(logo)
-        word = QLabel(f"GPU<span style='color:{G['nv']}'>OS</span>"); word.setTextFormat(Qt.RichText)
+        word = QLabel(f"<span style='color:{G['nv']}'>BLOOD</span>GPU<span style='color:{G['lime']}'>OS</span>"); word.setTextFormat(Qt.RichText)
         word.setFont(head_font(32, QFont.Bold, 3)); bar.addWidget(word)
         sep = QFrame(); sep.setFixedSize(1, 30); sep.setStyleSheet(f"background: {G['nv']};"); bar.addWidget(sep)
         sub = QLabel("POWERED BY NVIDIA GEFORCE RTX"); sub.setFont(head_font(14, QFont.DemiBold, 2.5))
@@ -1191,7 +1191,7 @@ class Shell(QMainWindow):
 
     def app_rect(self):
         tl = self.apphost.mapTo(self, self.apphost.rect().topLeft())
-        inset = 7  # keep the green edges visible around the app
+        inset = 7  # keep the red edges visible around the app
         return (tl.x() + inset, tl.y() + inset, self.apphost.width() - 2 * inset, self.apphost.height() - 2 * inset)
 
     def wm(self, **kw):
@@ -1228,7 +1228,7 @@ class Shell(QMainWindow):
 
         def do_close():
             self.front()
-            if confirm and QMessageBox.question(self, "gpuos", confirm) != QMessageBox.Yes:
+            if confirm and QMessageBox.question(self, "BloodGPUOS", confirm) != QMessageBox.Yes:
                 return
             close()
         x.clicked.connect(do_close)
@@ -1382,8 +1382,8 @@ class Shell(QMainWindow):
             text = self.idle_label()
         on = "MODE ON" in text
         self.mode.setText(text)
-        self.mode.setStyleSheet(f"color: {'#071309' if on else G['muted']}; background: {G['lime'] if on else 'rgba(21,41,13,0.8)'};"
-                                f"border-color: {G['lime'] if on else 'rgba(118,185,0,0.35)'};")
+        self.mode.setStyleSheet(f"color: {'#12060A' if on else G['muted']}; background: {G['lime'] if on else 'rgba(42,10,16,0.8)'};"
+                                f"border-color: {G['lime'] if on else 'rgba(211,18,47,0.35)'};")
         self.bg.set_running(not on)  # never animate while a game is running
 
     def changeEvent(self, e):
@@ -1576,7 +1576,7 @@ class Shell(QMainWindow):
         elif a in (rb, sd):
             self.front()
             what = "restart" if a == rb else "shut down"
-            if QMessageBox.question(self, "gpuos", f"Do you want to {what} the PC now?") == QMessageBox.Yes:
+            if QMessageBox.question(self, "BloodGPUOS", f"Do you want to {what} the PC now?") == QMessageBox.Yes:
                 subprocess.Popen(hostos.power_argv("reboot" if a == rb else "poweroff"))
 
     def closeEvent(self, e):

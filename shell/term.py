@@ -17,16 +17,16 @@ from PySide6.QtCore import QEvent, QPoint, QRectF, QSocketNotifier, Qt, QTimer, 
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QPainter
 from PySide6.QtWidgets import QMenu, QWidget
 
-BG = "#03100A"
-FG = "#B6E88A"
-CURSOR = "#A8F03C"
-SELECT = "#2E5A12"
+BG = "#0E0306"
+FG = "#F0C8CC"
+CURSOR = "#FF4D5E"
+SELECT = "#5A0E18"
 # ANSI colours tuned to the gpuos greens; reds/yellows stay distinct so errors still stand out
 ANSI = {
-    "black": "#0A1A10", "red": "#FF6B5A", "green": "#76B900", "brown": "#D9D24A",
-    "blue": "#4FB3C4", "magenta": "#B98AE0", "cyan": "#39E6A0", "white": "#C8E6C0",
-    "brightblack": "#4E6B55", "brightred": "#FF8A7A", "brightgreen": "#A8F03C", "brightbrown": "#F0E86A",
-    "brightblue": "#6FD0E0", "brightmagenta": "#D4A8F0", "brightcyan": "#7AF5C0", "brightwhite": "#EFFFE8",
+    "black": "#1A0A0E", "red": "#FF6B5A", "green": "#76B900", "brown": "#D9D24A",
+    "blue": "#4FB3C4", "magenta": "#B98AE0", "cyan": "#39E6A0", "white": "#E6C8CC",
+    "brightblack": "#6B4E55", "brightred": "#FF8A7A", "brightgreen": "#A8F03C", "brightbrown": "#F0E86A",
+    "brightblue": "#6FD0E0", "brightmagenta": "#D4A8F0", "brightcyan": "#7AF5C0", "brightwhite": "#FFEFF1",
 }
 KEYS = {
     Qt.Key_Return: b"\r", Qt.Key_Enter: b"\r", Qt.Key_Backspace: b"\x7f", Qt.Key_Tab: b"\t",
