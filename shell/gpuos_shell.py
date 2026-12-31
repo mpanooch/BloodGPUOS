@@ -969,6 +969,10 @@ class TuningPanel(HudPanel):
             return
         if not t:
             return
+        try:
+            float(t["power.limit"]), float(t["power.min_limit"]), float(t["power.max_limit"])
+        except (KeyError, ValueError):  # readings not available on this GPU/driver
+            return
         first = not self.t
         self.t = t
         f = lambda k: float(t[k])

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=BloodGPUOS
+Comment=Gaming session: BloodGPUOS shell with Steam, game mode and GPU tuning
+Exec=@RUNNER@ /usr/share/bloodgpuos/session/gpuos-session
+TryExec=/usr/bin/kwin_wayland
+DesktopNames=KDE

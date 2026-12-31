@@ -280,9 +280,10 @@ TUNE_FIELDS = ["power.limit", "power.default_limit", "power.min_limit", "power.m
 
 def gpu_tuning():
     out = sh(["nvidia-smi", f"--query-gpu={','.join(TUNE_FIELDS)}", "--format=csv,noheader,nounits"]).splitlines()
-    if not out:
+    vals = [v.strip() for v in out[0].split(",")] if out else []
+    if len(vals) != len(TUNE_FIELDS):  # no NVIDIA driver running (e.g. in a VM): nvidia-smi prints an error
         return {}
-    return dict(zip(TUNE_FIELDS, [v.strip() for v in out[0].split(",")]))
+    return dict(zip(TUNE_FIELDS, vals))
 
 
 def tuning_command(action, value=None):

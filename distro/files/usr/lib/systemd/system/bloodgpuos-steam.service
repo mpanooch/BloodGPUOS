@@ -1,0 +1,14 @@
+[Unit]
+Description=BloodGPUOS: install Steam (Flatpak) on first boot
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/flatpak/app/com.valvesoftware.Steam
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak install -y --noninteractive --system flathub com.valvesoftware.Steam
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

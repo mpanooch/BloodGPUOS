@@ -20,3 +20,4 @@ __pycache__/
 /engine/build/
 /engine/vendor/
 /engine/package.lock
+distro/output/

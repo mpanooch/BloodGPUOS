@@ -1,0 +1,32 @@
+# BloodGPUOS distro image (v0): Fedora Atomic (Universal Blue Aurora, KDE + NVIDIA open driver)
+# that boots straight into the BloodGPUOS session.
+# Build from the repo root:  distro/build.sh
+FROM ghcr.io/ublue-os/aurora-nvidia-open:stable
+
+LABEL org.opencontainers.image.title="BloodGPUOS" \
+      org.opencontainers.image.description="Console-style gaming OS: boots into the BloodGPUOS shell" \
+      org.opencontainers.image.source="https://github.com/mpanooch/BloodGPUOS" \
+      org.opencontainers.image.licenses="MIT"
+
+# The shell, assistant, game-mode layer, session scripts and (if built) the Blood CUDA engine
+COPY . /usr/share/bloodgpuos
+
+RUN set -eux; \
+    cd /usr/share/bloodgpuos; \
+    python3 -m venv .venv; \
+    .venv/bin/pip install --no-cache-dir -q -r distro/requirements-fedora.txt; \
+    sh shell/fonts/get-fonts.sh; \
+    rm -rf distro .github install-windows.ps1 gpuos.cmd requirements-windows.txt; \
+    printf '#!/bin/sh\nexec /usr/share/bloodgpuos/.venv/bin/python /usr/share/bloodgpuos/assistant/gx.py "$@"\n' > /usr/bin/gx; \
+    chmod 755 /usr/bin/gx
+
+COPY distro/files/ /
+
+RUN set -eux; \
+    RUNNER=/usr/libexec/plasma-dbus-run-session-if-needed; \
+    [ -x "$RUNNER" ] || RUNNER=/usr/bin/dbus-run-session; \
+    sed "s|@RUNNER@|$RUNNER|" /usr/share/bloodgpuos/distro-session.desktop.in > /usr/share/wayland-sessions/bloodgpuos.desktop; \
+    rm /usr/share/bloodgpuos/distro-session.desktop.in; \
+    sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BloodGPUOS (Fedora Atomic base)"/' /usr/lib/os-release; \
+    systemctl enable bloodgpuos-steam.service; \
+    bootc container lint

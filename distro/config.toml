@@ -1,0 +1,5 @@
+# bootc-image-builder settings for test images. Change the password before sharing an image.
+[[customizations.user]]
+name = "player"
+password = "bloodgpuos"
+groups = ["wheel"]

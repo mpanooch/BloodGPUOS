@@ -1,8 +1,10 @@
 #!/bin/sh
 # Runs inside KWin: start the password helper (needed for GPU tuning), then the shell.
 GPUOS_DIR="${GPUOS_DIR:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
-AGENT=/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
-[ -x "$AGENT" ] && "$AGENT" &
+for AGENT in /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 \
+             /usr/libexec/kf6/polkit-kde-authentication-agent-1 /usr/libexec/polkit-kde-authentication-agent-1; do
+  [ -x "$AGENT" ] && { "$AGENT" & break; }   # Ubuntu/KDE neon path, then Fedora paths
+done
 PY="$GPUOS_DIR/.venv/bin/python"
 [ -x "$PY" ] || PY=python3
 exec "$PY" "$GPUOS_DIR/shell/gpuos_shell.py" --session
