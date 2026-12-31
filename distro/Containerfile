@@ -29,4 +29,5 @@ RUN set -eux; \
     rm /usr/share/bloodgpuos/distro-session.desktop.in; \
     sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="BloodGPUOS (Fedora Atomic base)"/' /usr/lib/os-release; \
     systemctl enable bloodgpuos-steam.service; \
+    systemctl disable plasma-setup.service; \
     bootc container lint

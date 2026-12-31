@@ -6,7 +6,7 @@ set -eu
 TYPE=${1:-qcow2}; [ "$TYPE" = iso ] && TYPE=anaconda-iso
 cd "$(dirname "$0")"
 OWNER=$(stat -c %U ..)
-mkdir -p output
+mkdir -p output && rm -rf "output/$TYPE" output/manifest-*.json
 # copy the image from the user's (rootless) storage into root's, where the builder reads it
 OWNER_UID=$(id -u "$OWNER")
 runuser -u "$OWNER" -- env XDG_RUNTIME_DIR="/run/user/$OWNER_UID" podman save localhost/bloodgpuos:latest | podman load
