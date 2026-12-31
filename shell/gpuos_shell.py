@@ -494,6 +494,9 @@ class StatsPanel(HudPanel):
             used, tot = float(g["vram_used_mb"]), float(g["vram_total_mb"])
             self.vram.set(used / tot, f"{used / 1024:.1f} / {tot / 1024:.0f} GB")
             self.clocks.setText(f"CORE {g['core_mhz']} MHz   ·   MEM {g['mem_mhz']} MHz")
+        else:  # no NVIDIA driver answering (no NVIDIA card, a virtual machine, or the driver isn't loaded)
+            self.gpu_name.setText("NO NVIDIA GPU FOUND")
+            self.clocks.setText("Needs an NVIDIA card + driver")
         c, r = s.get("cpu"), s.get("ram_mb")
         if c and "load_1min" in c:  # Linux: load average
             frac = c["load_1min"] / c["threads"]
