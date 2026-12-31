@@ -173,6 +173,11 @@ QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {G['nv']}; 
 QCheckBox::indicator:checked {{ background: {G['nv']}; }}
 QListWidget#procs {{ background: rgba(12,4,6,0.6); border: 1px solid rgba(211,18,47,0.25); border-radius: 6px;
               font-family: 'Hack'; font-size: 12px; outline: none; }}
+QListWidget#wifilist {{ background: rgba(12,4,6,0.6); border: 1px solid rgba(211,18,47,0.25); border-radius: 6px;
+              padding: 6px; outline: none; font-family: '{BODY}'; font-size: 15px; }}
+QListWidget#wifilist::item {{ padding: 11px 12px; border-radius: 4px; margin: 2px 0; color: {G['ink']}; }}
+QListWidget#wifilist::item:hover {{ background: rgba(211,18,47,0.12); }}
+QListWidget#wifilist::item:selected {{ background: rgba(211,18,47,0.28); color: {G['lime']}; }}
 QFrame#chip {{ background: rgba(211,18,47,0.16); border: 1px solid {G['nv']}; border-radius: 4px; }}
 QPushButton#chipbtn {{ background: transparent; border: none; padding: 4px 6px; color: {G['lime']}; font-size: 14px; }}
 QPushButton#chipbtn:hover {{ color: {G['ink']}; }}

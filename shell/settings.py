@@ -168,21 +168,106 @@ class SoundPage(Page):
 
 # ---------------- Network ----------------
 
+def nm_split(line):
+    """Split one line of `nmcli -t` output (fields separated by ':', literal ':' written as '\\:')."""
+    return [f.replace("\\:", ":").replace("\\\\", "\\") for f in re.split(r"(?<!\\):", line)]
+
+
+def wifi_networks():
+    """Nearby Wi-Fi networks, strongest first, one entry per name: [{ssid, signal, secure, in_use}]."""
+    best = {}
+    for line in run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", timeout=20).splitlines():
+        f = nm_split(line)
+        if len(f) < 4 or not f[1]:  # hidden networks have no name
+            continue
+        try:
+            sig = int(f[2])
+        except ValueError:
+            sig = 0
+        n = {"ssid": f[1], "signal": sig, "secure": f[3] not in ("", "--"), "in_use": f[0].strip() == "*"}
+        old = best.get(n["ssid"])
+        if old is None or n["in_use"] or (sig > old["signal"] and not old["in_use"]):
+            best[n["ssid"]] = n
+    return sorted(best.values(), key=lambda n: (not n["in_use"], -n["signal"], n["ssid"].lower()))
+
+
+def saved_wifi():
+    """Names of saved Wi-Fi connections (NetworkManager names them after the network by default)."""
+    out = set()
+    for line in run("nmcli", "-t", "-f", "NAME,TYPE", "connection", "show").splitlines():
+        f = nm_split(line)
+        if len(f) >= 2 and f[1] in ("802-11-wireless", "wifi"):
+            out.add(f[0])
+    return out
+
+
+def wifi_connect(ssid, password=None):
+    """Join a network. The password goes through a private temporary file, not the command line,
+    so other programs can't read it from the process list. Returns (ok, message)."""
+    import tempfile
+    cmd = ["nmcli", "device", "wifi", "connect", ssid]
+    pw_file = None
+    if password:
+        fd, pw_file = tempfile.mkstemp(prefix="bloodgpuos-wifi-")  # created readable by this user only
+        with os.fdopen(fd, "w") as fh:
+            fh.write("802-11-wireless-security.psk:" + password + "\n")
+        cmd += ["passwd-file", pw_file]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        msg = (r.stdout + r.stderr).strip().splitlines()
+        return r.returncode == 0, (msg[-1] if msg else "")
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    finally:
+        if pw_file:
+            os.unlink(pw_file)
+
+
+def bars(signal):
+    n = max(1, min(4, (signal + 24) // 25))
+    return "▂▄▆█"[:n] + "▁" * (4 - n)  # always 4 characters so the names line up
+
+
 class NetworkPage(Page):
+    done = Signal(bool, str)
+
     def __init__(self):
-        super().__init__("Network", "Your connections. Use Advanced for Wi-Fi passwords, VPNs and other changes.")
-        self.box = QVBoxLayout(); self.box.setSpacing(10); self.v.addLayout(self.box); self.v.addStretch()
+        super().__init__("Network", "Your connections and Wi-Fi. Click a network to join it.")
+        self.box = QVBoxLayout(); self.box.setSpacing(10); self.v.addLayout(self.box)
+        # Wi-Fi panel (shown only when the PC has a Wi-Fi adapter)
+        self.wifi = QWidget(); w = QVBoxLayout(self.wifi); w.setContentsMargins(0, 8, 0, 0); w.setSpacing(10)
+        head = QHBoxLayout(); head.addWidget(section("Wi-Fi")); head.addStretch()
+        self.radio = QPushButton("WI-FI: ON"); self.radio.clicked.connect(self.toggle_radio); head.addWidget(self.radio)
+        self.scan = QPushButton("SCAN"); self.scan.clicked.connect(self.refresh); head.addWidget(self.scan)
+        w.addLayout(head)
+        self.nets = QListWidget(); self.nets.setObjectName("wifilist"); self.nets.setMinimumHeight(200)
+        self.nets.itemClicked.connect(self.pick); w.addWidget(self.nets, 1)
+        self.join = QWidget(); j = QHBoxLayout(self.join); j.setContentsMargins(0, 0, 0, 0)
+        self.join_name = QLabel(); self.join_name.setFont(head_font(16, True)); j.addWidget(self.join_name)
+        self.pw = QLineEdit(); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("Wi-Fi password")
+        self.pw.returnPressed.connect(self.connect_picked); j.addWidget(self.pw, 1)
+        self.go = QPushButton("CONNECT"); self.go.setObjectName("primary"); self.go.clicked.connect(self.connect_picked)
+        j.addWidget(self.go)
+        self.forget = QPushButton("FORGET"); self.forget.clicked.connect(self.forget_picked); j.addWidget(self.forget)
+        self.cancel = QPushButton("CANCEL"); self.cancel.clicked.connect(lambda: self.join.hide()); j.addWidget(self.cancel)
+        self.join.hide(); w.addWidget(self.join)
+        self.status = QLabel(""); self.status.setObjectName("muted"); self.status.setWordWrap(True); w.addWidget(self.status)
+        self.v.addWidget(self.wifi, 1)
+        self.picked = None
+        self.done.connect(self.finished)
 
     def refresh(self):
         while self.box.count():
             w = self.box.takeAt(0).widget()
             if w:
                 w.deleteLater()
+        has_wifi = False
         for line in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines():
-            parts = re.split(r"(?<!\\):", line)
+            parts = nm_split(line)
             if len(parts) < 4 or parts[1] in ("loopback",) or parts[0].startswith(("veth", "docker", "br-")):
                 continue
-            dev, typ, state, conn = parts[0].replace("\\:", ":"), parts[1], parts[2], parts[3]
+            dev, typ, state, conn = parts
+            has_wifi = has_wifi or typ == "wifi"
             c = card(); g = QGridLayout(c); g.setContentsMargins(16, 12, 16, 12)
             nice = {"ethernet": "Wired", "wifi": "Wi-Fi", "bt": "Bluetooth", "tun": "VPN / tunnel"}.get(typ, typ)
             g.addWidget(section(f"{nice}  ·  {dev}"), 0, 0)
@@ -194,6 +279,81 @@ class NetworkPage(Page):
             if ip:
                 g.addWidget(QLabel(ip), 1, 1, Qt.AlignRight)
             self.box.addWidget(c)
+        self.wifi.setVisible(has_wifi)
+        if has_wifi:
+            self.refresh_wifi()
+
+    def refresh_wifi(self):
+        radio_on = run("nmcli", "radio", "wifi") == "enabled"
+        self.radio.setText("WI-FI: ON" if radio_on else "WI-FI: OFF")
+        self.scan.setEnabled(radio_on)
+        self.nets.clear()
+        if not radio_on:
+            self.status.setText("Wi-Fi is off. Press WI-FI: OFF to turn it on.")
+            return
+        self.saved = saved_wifi()
+        nets = wifi_networks()
+        from PySide6.QtWidgets import QListWidgetItem
+        for n in nets:
+            tags = ["CONNECTED" if n["in_use"] else "", "SAVED" if n["ssid"] in self.saved and not n["in_use"] else "",
+                    "SECURED" if n["secure"] else "OPEN"]
+            it = QListWidgetItem(f"{bars(n['signal']):<4}   {n['ssid']}      " + "  ·  ".join(t for t in tags if t))
+            it.setData(Qt.UserRole, n)
+            self.nets.addItem(it)
+        self.status.setText(f"{len(nets)} networks nearby." if nets else "No networks found. Press SCAN to look again.")
+
+    def toggle_radio(self):
+        on = self.radio.text().endswith("ON")
+        run("nmcli", "radio", "wifi", "off" if on else "on")
+        if not on:
+            time.sleep(2)  # give the adapter a moment to find networks
+        self.refresh_wifi()
+
+    def pick(self, item):
+        n = item.data(Qt.UserRole); self.picked = n
+        known = n["ssid"] in self.saved or n["in_use"]
+        self.join_name.setText(n["ssid"])
+        self.pw.clear(); self.pw.setVisible(n["secure"] and not known)
+        self.go.setText("DISCONNECT" if n["in_use"] else "CONNECT")
+        self.forget.setVisible(known)
+        self.join.show()
+        if self.pw.isVisible():
+            self.pw.setFocus()
+
+    def connect_picked(self):
+        n = self.picked
+        if not n:
+            return
+        if n["in_use"]:
+            dev = next((nm_split(l)[0] for l in run("nmcli", "-t", "-f", "DEVICE,TYPE", "device").splitlines()
+                        if nm_split(l)[1:2] == ["wifi"]), "")
+            run("nmcli", "device", "disconnect", dev)
+            self.join.hide(); self.refresh(); return
+        if self.pw.isVisible() and len(self.pw.text()) < 8:
+            self.status.setText("Wi-Fi passwords are at least 8 characters."); return
+        password = self.pw.text() if self.pw.isVisible() else None
+        self.status.setText(f"Connecting to {n['ssid']}…"); self.go.setEnabled(False)
+        import threading
+        threading.Thread(target=lambda: self.done.emit(*wifi_connect(n["ssid"], password)), daemon=True).start()
+
+    def finished(self, ok, msg):
+        self.go.setEnabled(True); self.pw.clear()
+        if ok:
+            self.join.hide(); self.status.setText(f"Connected to {self.picked['ssid']}.")
+        else:
+            wrong = "secrets were required" in msg.lower() or "password" in msg.lower()
+            self.status.setText("Wrong password, or the network didn't answer. Try again." if wrong
+                                else f"Couldn't connect: {msg or 'unknown error'}")
+            if wrong and self.picked["ssid"] in saved_wifi():
+                run("nmcli", "connection", "delete", "id", self.picked["ssid"])  # don't keep a bad password
+            self.pw.setVisible(self.picked["secure"])
+        QTimer.singleShot(500, self.refresh)
+
+    def forget_picked(self):
+        if self.picked and QMessageBox.question(self, "Forget network",
+                                                f"Forget {self.picked['ssid']} and its password?") == QMessageBox.Yes:
+            run("nmcli", "connection", "delete", "id", self.picked["ssid"])
+            self.join.hide(); self.refresh()
 
 
 # ---------------- gpuos ----------------
