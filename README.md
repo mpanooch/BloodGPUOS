@@ -7,7 +7,9 @@
 A console-style gaming shell for PCs with NVIDIA graphics: Linux (the main target) and, in
 early form, Windows 10/11. gpuos runs full screen on top of
 KDE Plasma's window manager (KWin), either as an app on the KDE desktop or as its own login session,
-and puts your games, apps, hardware and an AI assistant on one green screen.
+and puts your games, apps, hardware and an AI assistant on one blood-red screen. There is also an
+experimental BloodGPUOS Linux distro (Fedora Atomic) that boots straight into it: see
+[BloodGPUOS distro](#bloodgpuos-distro-fedora-atomic).
 
 ![BloodGPUOS library](docs/screenshot-library.png)
 
@@ -81,6 +83,32 @@ Everything platform-specific lives in `layer/hostos.py`. The Windows version is 
 been checked automatically (see `.github/workflows/windows-smoke.yml`), not yet on a gaming PC —
 reports welcome. To try the Windows code paths on Linux: `GPUOS_FEATURES_OFF=all gx shell`.
 
+## BloodGPUOS distro (Fedora Atomic)
+
+`distro/` builds a whole operating system image that boots straight into BloodGPUOS, like a console.
+It is based on [Universal Blue Aurora](https://getaurora.dev) (Fedora Atomic, KDE Plasma, NVIDIA open
+driver), so it has a read-only system, updates as a whole image and can roll back a bad update.
+
+| Included | |
+|---|---|
+| Base | Fedora Atomic (Aurora NVIDIA), the normal Fedora Linux kernel |
+| Start-up | Auto-login straight into the BloodGPUOS session; KDE first-boot wizard skipped |
+| Games | Steam (Flatpak) set up on first boot |
+| Network | Wired, plus a Wi-Fi screen in BloodGPUOS Settings > Network |
+| Escape hatch | Log out and pick "Plasma" for a normal KDE desktop |
+
+```sh
+distro/build.sh                       # build the image with Podman (no root)
+sudo distro/make-disk.sh qcow2        # disk for a virtual machine -> distro/output/qcow2/disk.qcow2
+distro/run-vm.sh                      # boot it in QEMU (no NVIDIA GPU inside the VM)
+sudo distro/make-disk.sh iso          # USB installer -> distro/output/bootiso/install.iso
+```
+
+Status: **early test build.** It has booted in a virtual machine; the installer ISO has not yet been
+tried on real hardware. Test images create the user `player` with the password `bloodgpuos` (set in
+`distro/config.toml`): change it after installing (`passwd`), and change `config.toml` before building
+an image for anyone else. Installing wipes the disk you choose, so try it on a spare drive.
+
 ## Project layout
 
 | Path | What it is |
@@ -138,11 +166,44 @@ engine/bloodgpu 1048576 600         # objects, frames
 
 It moves N bouncing objects for F frames on the GPU (CUDA, one kernel launch per frame) and on one CPU
 core (pure Blood, same maths), then checks every final position matches exactly (`--fmad=false`).
-Exit code 0 = they match. On an RTX 4070 Ti, 1,048,576 objects x 600 frames: GPU 8.5 us per frame,
-Blood CPU 466 us (~55x; the 16 MB working set fits in the card's 48 MB L2 cache), 0 positions differ.
-The same CPU loop in C (clang -O3) took 542 us, so Blood's CPU code is about as fast as C here.
-The engine is in the Library ("Blood CUDA Engine") and the gx assistant can run it (`engine_bench`).
-Blood is pre-alpha: its syntax changes between releases, so pin the version (built with 0.0.28).
+Exit code 0 = they match. The engine is in the Library ("Blood CUDA Engine") and the gx assistant can
+run it (`engine_bench`). Blood is pre-alpha: its syntax changes between releases, so pin the version
+(built with 0.0.28).
+
+### How fast is it
+
+Measured 1 Jan 2027 on an RTX 4070 Ti (12 GB, 48 MB L2 cache) against one core of an Intel 12th-gen
+CPU, 600 frames unless noted. Every run: 0 positions differ between GPU and CPU.
+
+| Objects | GPU per frame | Blood CPU per frame | GPU faster by |
+|---|---|---|---|
+| 65,536 | 1.8 µs | 22.7 µs | ~12x |
+| **1,048,576** | **8.4–8.8 µs** | **440–474 µs** | **52–56x** (3 runs) |
+| 16,777,216 (100 frames) | 918 µs | 10,515 µs | ~11x |
+
+The speed-up is biggest in the middle. With few objects the GPU spends most of its time starting each
+frame; with 16 million objects (256 MB) the data no longer fits in the card's cache and every frame
+waits on video memory. The same CPU loop written in C (clang -O3) took 542 µs at 1,048,576 objects,
+so Blood's CPU code is about as fast as C. These are numbers for this engine test, not for games in
+general: BloodGPUOS doesn't make existing games run faster by this much.
+
+### The techniques behind the speed
+
+- **One GPU thread per object.** 1,048,576 objects run as 4,096 blocks of 256 threads, all at once,
+  where the CPU core visits them one by one.
+- **Structure of arrays.** Positions and velocities sit in four separate arrays (`x`, `y`, `vx`,
+  `vy`), so neighbouring threads read neighbouring memory and each memory fetch serves a whole group
+  of threads.
+- **Data stays on the GPU.** The world is copied to the card once, runs every frame there, and is
+  copied back once at the end. Reading results back every frame is ~6x slower (`jobs.cu`).
+- **Fits in the L2 cache.** At 1 million objects the working set is 16 MB, inside the card's 48 MB L2,
+  which is why that size gets the 52–56x. At 16 million it spills to VRAM and drops to ~11x.
+- **Back-to-back launches.** All 600 frame launches are queued without waiting, and timed with CUDA
+  events on the GPU itself, so the CPU never stalls the GPU between frames.
+- **Identical maths, checked.** `--fmad=false` stops the GPU fusing multiply-add, so its floating-point
+  results match the CPU bit for bit; the test fails if a single position differs.
+- **Blood to CUDA with no glue layer.** Blood calls the CUDA library directly through its C FFI
+  (`extern service Gpu`), so the launch path is as short as calling CUDA from C.
 
 ## CUDA experiments
 
